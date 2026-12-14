@@ -81,11 +81,11 @@ TEST(Table, TheGeneratorIsTheStandardMersenneTwister) {
 
 TEST(Table, PinnedSeedsDealTheSameFirstLoad) {
   const std::vector<std::pair<std::uint32_t, std::string>> pinned = {
-      {1, "p1=3/3[phone,inv] p2=3/3[beer,cig] tube=2L3B turn=p1"},
-      {2, "p1=2/2[mg,inv,cuff] p2=2/2[cig,cuff,mg] tube=2L3B turn=p1"},
-      {4, "p1=3/3[cig,cuff,phone,med,saw] p2=3/3[adr,mg,saw,med,cig] tube=4L4B turn=p1"},
-      {6, "p1=4/4[cig,inv,mg,cig,cuff] p2=4/4[beer,mg,phone,inv,inv] tube=1L1B turn=p1"},
-      {7, "p1=2/2[inv,cuff,cuff] p2=2/2[med,med,phone] tube=4L4B turn=p1"},
+      {1, "p1=3/3[phone,med] p2=3/3[beer,cig] tube=2L3B turn=p1 load=1"},
+      {2, "p1=2/2[mg,inv,cuff] p2=2/2[cig,inv,adr] tube=2L3B turn=p1 load=1"},
+      {4, "p1=3/3[cig,beer,mg,med,phone] p2=3/3[adr,mg,saw,med,inv] tube=4L4B turn=p1 load=1"},
+      {6, "p1=4/4[cig,cuff,mg,med,mg] p2=4/4[beer,mg,phone,beer,cuff] tube=1L1B turn=p1 load=1"},
+      {7, "p1=2/2[inv,cuff,adr] p2=2/2[med,beer,cuff] tube=4L4B turn=p1 load=1"},
   };
   for (const auto& [seed, text] : pinned) {
     const Table table = firstLoad(doubleOrNothing(seed));
@@ -175,19 +175,18 @@ std::array<int, kMaxItemsPerSeat> dealerPlaces(std::uint32_t seed, const std::ve
 }
 
 TEST(Table, TheDealersDealTakesFreePlacesDrawnAtRandom) {
-  // Seed 2 deals the dealer Cigarettes, Handcuffs and a Magnifying Glass, and
-  // the game puts each on a free place drawn at random (ItemManager.gd
-  // 383-393).
+  // Seed 2 deals the dealer Cigarettes, an Inverter and an Adrenaline, and the
+  // game puts each on a free place drawn at random (ItemManager.gd 383-393).
   const Table table = firstLoad(doubleOrNothing(2));
   const std::array<int, kMaxItemsPerSeat> places = table.tray(1);
   std::array<int, kMaxItemsPerSeat> pinned{};
   pinned.fill(-1);
   pinned[1] = itemIndex(Item::Cigarettes);
-  pinned[3] = itemIndex(Item::MagnifyingGlass);
-  pinned[6] = itemIndex(Item::Handcuffs);
+  pinned[3] = itemIndex(Item::Adrenaline);
+  pinned[6] = itemIndex(Item::Inverter);
   EXPECT_EQ(places, pinned);
-  EXPECT_EQ(places, dealerPlaces(2, {Item::Cigarettes, Item::Handcuffs, Item::MagnifyingGlass}));
-  EXPECT_EQ(table.slotOf(1, Item::Handcuffs, 0), 6);
+  EXPECT_EQ(places, dealerPlaces(2, {Item::Cigarettes, Item::Inverter, Item::Adrenaline}));
+  EXPECT_EQ(table.slotOf(1, Item::Inverter, 0), 6);
   // Over a hundred seeds, the first item dealt lands on every place.
   std::array<int, kMaxItemsPerSeat> firstItemAt{};
   for (std::uint32_t seed = 1; seed <= 100; ++seed) {

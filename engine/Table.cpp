@@ -256,7 +256,9 @@ bool Table::fromPosition(const Position& position, const TableOptions& options, 
   table.state_ = state;
   table.charges_ = state.players[0].maxHp;
   table.config_.charges = static_cast<std::uint8_t>(table.charges_);
-  table.loadNumber_ = 1;
+  // A position that names its load carries on from it; one that does not is
+  // past its first load, with the later ones unknown.
+  table.loadNumber_ = state.load > 0 ? state.load : 1;
   for (int seat = 0; seat < state.playerCount; ++seat) {
     for (int i = 0; i < state.players[seat].hand.size(); ++i) {
       table.slots_[seat].push_back(table.freePlace(seat));
@@ -308,9 +310,13 @@ Step Table::next() const {
   return Step::Choose;
 }
 
+bool Table::sawWithheld(int loadIndex, int charges) const {
+  return config_.mode != Mode::Multiplayer && loadIndex == 0 && charges == 2;
+}
+
 std::vector<Item> Table::poolFor(int loadIndex, int charges) const {
   std::vector<Item> pool = config_.itemPool;
-  if (config_.mode != Mode::Multiplayer && loadIndex == 0 && charges == 2) {
+  if (sawWithheld(loadIndex, charges)) {
     pool.erase(std::remove(pool.begin(), pool.end(), Item::HandSaw), pool.end());
   }
   return pool;
@@ -649,10 +655,16 @@ void Table::load() {
   if (next() != Step::Load) throw std::logic_error("load is called only when the tube is empty");
   const GameState emptied = state_;
   const bool firstLoad = loadNumber_ == 0;
+  const bool repeat = rules::repeatsFifth(state_, config_);
 
   int live = 1;
   int blank = 1;
-  if (config_.mode == Mode::DoubleOrNothing) {
+  if (repeat) {
+    // Every load after the fifth deals the fifth's shells and item count again
+    // (RoundManager.gd 142-157, 161, 197).
+    live = state_.fifthLive;
+    blank = state_.fifthBlank;
+  } else if (config_.mode == Mode::DoubleOrNothing) {
     // A total of 2 to 8 and half of it live, rounded down and at least one
     // (RoundManager.gd 146-152).
     const int total = uniformInt(2, kMaxShells);
@@ -670,17 +682,24 @@ void Table::load() {
 
   Event event;
   event.kind = Event::Kind::Load;
-  const int count = uniformInt(config_.itemsPerLoad,
-                               std::max<int>(config_.itemsPerLoad, config_.itemsPerLoadMax));
+  const int count = repeat
+                        ? state_.fifthItems
+                        : uniformInt(config_.itemsPerLoad,
+                                     std::max<int>(config_.itemsPerLoad, config_.itemsPerLoadMax));
   event.dealt = count;
-  const std::vector<Item> pool = poolFor(loadNumber_, charges_);
+  const bool noSaw = sawWithheld(loadNumber_, charges_);
   const int limit = std::min<int>(config_.itemLimit, kMaxItemsPerSeat);
   int placed = 0;
   for (int seat = 0; seat < state_.playerCount; ++seat) {
     PlayerState& player = state_.players[seat];
-    if (!player.alive() || pool.empty()) continue;
+    if (!player.alive()) continue;
     for (int i = 0; i < count; ++i) {
       if (player.hand.size() >= limit) break;
+      // Each draw is from the types the seat may still be dealt, so a type
+      // stops coming once the seat's count of it reaches its limit
+      // (ItemManager.gd 229-232, 352-355).
+      const std::vector<Item> pool = rules::dealPool(state_, seat, config_, noSaw);
+      if (pool.empty()) break;
       const Item item =
           pool[static_cast<std::size_t>(uniformInt(0, static_cast<int>(pool.size()) - 1))];
       player.hand.append(item);
@@ -691,6 +710,13 @@ void Table::load() {
   }
   rules::reloadInto(&state_, static_cast<std::uint8_t>(live), static_cast<std::uint8_t>(blank),
                     config_);
+  // Only rules that repeat a load need the count, so only they keep it.
+  if (config_.repeatFifthLoad && firstLoad) {
+    state_.load = 1;
+  } else if (config_.repeatFifthLoad) {
+    rules::countLoad(&state_, static_cast<std::uint8_t>(live), static_cast<std::uint8_t>(blank),
+                     static_cast<std::uint8_t>(count));
+  }
 
   reads_.clear();
   deducedChamber_ = false;

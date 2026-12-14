@@ -20,10 +20,14 @@ is empty; the scripts call each one a round, and so does the wiki.
 ## How to read the confidence markers
 
 **Verified.** Read from the logic the game ships, in the third-party decompilation of Buckshot
-Roulette v2.2.0 hotfix 6 pinned under [The scripted dealer](#the-scripted-dealer), or confirmed
-by watching it happen in play. A rule read from the scripts cites a file and line range there.
-This project has not compared that decompilation with a build of the game. A reader who
-disagrees with one of these should expect to be shown the line.
+Roulette v2.2.0 hotfix 6 pinned under [The scripted dealer](#the-scripted-dealer), read from the
+game's scene data, or confirmed by watching it happen in play. A rule read from the scripts
+cites a file and line range there. A value the scripts take from the scene data is stated in
+words, with the script line that reads it, under
+[Scene data and known differences](#scene-data-and-known-differences). The scripts and the scene
+data were read from the Steam release of the game, build 16736575, which reports itself as
+v2.2.0 hotfix 6. Each of the 98 scripts in the pinned decompilation matches that release's own
+copy line for line. A reader who disagrees with one of these should expect to be shown the line.
 
 **Sourced.** Stated by the game's community wiki, which is cited by page name in the sources
 section at the end of this document. A wiki is a secondary source and can be wrong, so this
@@ -34,12 +38,16 @@ and it means the engine is not guessing.
 commonly played, but not confirmed against the game directly and not carried by a citable
 source. These are probably right. They are not evidence.
 
-**Assumed.** The scripts do not settle the rule, usually because the answer is held in the
-game's scene data rather than in its scripts, and the engine still had to pick a value in order
-to produce a number. Each one is an entry under
-[Assumptions pending extraction](#assumptions-pending-extraction), or a setting whose field is
-named, or a multiplayer rule, since the pinned scripts cover only the single-player game. An
+**Assumed.** Neither the scripts nor the scene data settle the rule, and the engine still had
+to pick a value in order to produce a number. Each one is an open entry under
+[Scene data and known differences](#scene-data-and-known-differences), or a setting whose field
+is named, or a multiplayer rule, since the pinned scripts cover only the single-player game. An
 assumed rule is not a claim about the game. It is a statement about this engine.
+
+**Known difference.** The game's rule is known, and the engine does not follow it. Each one is
+an entry under [Scene data and known differences](#scene-data-and-known-differences) that says
+what the game does and what the engine does instead. An answer that rests on one is an answer
+about this engine, not about the game.
 
 Separately from these markers, the search makes a few approximations in order to finish. They
 are not rule questions, and they are listed under [Approximations](#approximations).
@@ -53,9 +61,9 @@ modes p1 is the player and p2 is the dealer. A round runs until one seat is left
 | Rule | What the game and the engine do | Confidence | Setting |
 |---|---|---|---|
 | Double or Nothing draws one of seven loads | A load is a total of 2 to 8 shells with half of them live, rounded down and at least one ([RoundManager.gd 148-152][rm148]), so it is one of (1 live, 1 blank), (1, 2), (2, 2), (2, 3), (3, 3), (3, 4) and (4, 4), each with chance one in seven. Live shells never outnumber blanks. The preset writes these seven into `loadTable` (`engine/Config.cpp`, `doubleOrNothing`) | Verified | `loadTable` |
-| Story and multiplayer loads come from the general distribution | A total uniform over 2 to 8, then a live count uniform over `[1, total - 1]`, so every load holds at least one of each (`engine/Rules.cpp`, `loadDistribution`). The story stages take their loads from scene data that has not been extracted | Assumed, entries 1 and 2 under [Assumptions pending extraction](#assumptions-pending-extraction); multiplayer Assumed | `loadTable` |
-| Every load of a round is drawn afresh | The game steps through a list of loads set up for the round and repeats the last one once the list runs out ([RoundManager.gd 197][rm197]); in Double or Nothing every entry of that list is drawn at random when the round is set up ([RoundManager.gd 142-157][rm142]). How long the list is lives in the scene data, so the engine draws every load afresh | Assumed, entry 1 | none |
-| The counts of a load are public, the order is hidden | Every load shows its shells to the table before they go into the tube ([ShellSpawner.gd 55-57][ss55]); the counts are also spelled out in text in the story stages before the last ([ShellSpawner.gd 71-81][ss71]). The tube stores public counts plus a per-seat knowledge mask, and a position nobody has seen is exchangeable with every other such position (`engine/Tube.h`) | Verified for the counts; Assumed for the order, entry 3 | none |
+| Story and multiplayer loads come from the general distribution | A total uniform over 2 to 8, then a live count uniform over `[1, total - 1]`, so every load holds at least one of each (`engine/Rules.cpp`, `loadDistribution`). The game plays each story stage's loads in a fixed order, which the engine does not follow | A known difference for story, entry 2 under [Scene data and known differences](#scene-data-and-known-differences); multiplayer Assumed | `loadTable` |
+| Double or Nothing repeats its fifth load | The game steps through a list of five loads set up for the round and repeats the fifth once the list runs out ([RoundManager.gd 197][rm197]); in Double or Nothing every entry of that list is drawn at random when the round is set up ([RoundManager.gd 142-157][rm142]). So the first five loads are independent draws, and every load after them has the fifth load's live count, blank count and item count. The engine counts the loads of a round (`GameState::load`) and from the sixth on deals the fifth again (`engine/Rules.cpp`, `nextLoads`). A written position says which load it is with `load=`; one that does not is taken as one of the first five | Verified, entry 1; story is entry 2; multiplayer draws every load afresh, Assumed | `repeatFifthLoad` |
+| The counts of a load are public, the order is hidden | Every load shows its shells to the table before they go into the tube ([ShellSpawner.gd 55-57][ss55]); the counts are also spelled out in text in the story stages before the last ([ShellSpawner.gd 71-81][ss71]). The tube stores public counts plus a per-seat knowledge mask, and a position nobody has seen is exchangeable with every other such position (`engine/Tube.h`) | Verified, the order by entry 3 | none |
 | Shooting yourself with a blank keeps the turn | The player goes again after a blank into itself ([ShotgunShooting.gd 119-143][sg119]), and so does the dealer ([DealerIntelligence.gd 372-387][di372]). The turn passes only when the shell was live, the shooter died, or the target was another seat (`engine/Rules.cpp`, `apply`) | Verified | none |
 | Shooting yourself with a live shell costs charges and passes the turn | Damage is applied to the shooter, then the turn advances ([ShotgunShooting.gd 119-143][sg119], `engine/Rules.cpp`, `apply`) | Verified | none |
 | Shooting another seat passes the turn whatever the shell was | The self-shot on a blank is the only shot that holds the turn ([ShotgunShooting.gd 119-143][sg119], [RoundManager.gd 264-295][rm264]) | Verified | none |
@@ -64,13 +72,14 @@ modes p1 is the player and p2 is the dealer. A round runs until one seat is left
 | A shot spends the saw, with one exception | The player's turn ends through the end of turn, which regrows the barrel ([RoundManager.gd 264-273][rm264], [SegmentManager.gd 14-17][sm14]), so every shot the player fires spends it, a blank into itself included. The dealer's turn goes on after a blank into itself without that step ([DealerIntelligence.gd 305-324][di305], [387][di387]), so the barrel stays sawed for its next shot while shells remain. Ejecting a shell with Beer is not a shot and leaves the saw alone (`engine/Rules.cpp`, `apply`) | Verified; in multiplayer every shot spends it, Assumed | `dealerSeatBlankKeepsSaw` |
 | A sawed barrel across a reload | A Beer that empties the tube starts the next load at once, without the end of turn ([ItemInteraction.gd 130-141][ii130], [RoundManager.gd 196-234][rm196]), so the saw carries into the new load. A shot that empties the tube has already spent it (`engine/Rules.cpp`, `reloadInto`) | Verified for the single-player modes; Assumed in multiplayer, where it does not survive | `sawSurvivesReload` |
 | A seat at zero charges is out | Damage floors at zero ([ShotgunShooting.gd 119-143][sg119]) and a seat is alive while it has a charge (`engine/State.h`). Overkill from a sawed barrel does not carry over | Verified | none |
-| The last story stage's faded charges | In the third stage a hit that leaves a seat on 2 or fewer charges cuts its wire and sets it to 1; from then on the next hit kills and healing does nothing ([HealthCounter.gd 91-105][hc91], [DeathManager.gd 51-53][dm51], [94-100][dm94]). The engine shows the stage as five charges with `healFloor` at 2, and a shot on a seat at or above the floor leaves it on at least 1 (`engine/Rules.cpp`, `shotDamage`). See the stage 3 paragraph under Modes for what a charge count means there | Verified for the wire; the stage's charges are Assumed, entry 2 | `healFloor` |
+| The last story stage's faded charges | In the third stage a hit that leaves a seat on 2 or fewer charges cuts its wire and sets it to 1; from then on the next hit kills and healing does nothing ([HealthCounter.gd 91-105][hc91], [DeathManager.gd 51-53][dm51], [94-100][dm94]). The engine shows the stage as five charges with `healFloor` at 2, and a shot on a seat at or above the floor leaves it on at least 1 (`engine/Rules.cpp`, `shotDamage`). See the stage 3 paragraph under Modes for what a charge count means there | Verified, the stage's charges by entry 2 | `healFloor` |
 | The round ends when one seat remains | `roundOver()` is true at one or fewer living seats (`engine/State.h`) | Verified | none |
 | An empty tube starts the next load | The end of turn starts the next load when the tube is empty ([RoundManager.gd 264-295][rm264]). In the engine `needsReload()` is the empty tube; the load itself is `rules::reloadOutcomes` for a solver and `Table::load` for a live game (`engine/Rules.h`, `engine/Table.h`) | Verified | none |
-| A load deals new items to every living seat | Each living seat draws the load's count of items from the pool, one at a time ([ItemManager.gd 229-236][im229], [346-347][im346]), stopping at the table limit | Verified for Double or Nothing; the story counts are Assumed, entry 2 | `itemsPerLoad`, `itemLimit`, `itemPool` |
+| A load deals new items to every living seat | Each living seat draws the load's count of items from the pool, one at a time ([ItemManager.gd 229-236][im229], [346-347][im346]), stopping at the table limit | Verified, the story counts by entry 2 | `itemsPerLoad`, `itemLimit`, `itemPool` |
+| A seat is dealt a type only below its cap | Every type has a cap per mode on how many of it a seat is dealt, and a draw takes one type with equal chance from those the seat is below its cap for ([ItemManager.gd 229-232][im229], [352-355][im352]). The count the cap is tested against is the items of that type the seat has drawn less those it has used, so, until a steal moves the counts away from what the seats hold, a Double or Nothing seat that holds a Burner Phone is dealt no second one. The engine keeps each seat's difference between count and hand in the state (`GameState::tallyGap`), and every deal, in `play` and in the search, takes its types from `rules::dealPool` (`engine/Rules.cpp`). A written position says what a steal left with `tally=` | Verified, entries 5 to 8; multiplayer has no caps | `itemCaps` |
 | Double or Nothing deals 2 to 5 items a load | The count is drawn from 2 to 5 for every load, and both seats take that many ([RoundManager.gd 154][rm154]). A live game draws it (`Table::load`); the solver models it at 4, listed under [Approximations](#approximations) | Verified | `itemsPerLoad`, `itemsPerLoadMax` |
-| The first load of a round at 2 charges deals no Hand Saw | Both seats draw from the pool without the Hand Saw on the first load of a round that starts at 2 charges ([ItemManager.gd 235-236][im235], [357-358][im357]). Only `play` deals a first load (`Table::poolFor`); a reload the solver looks through is never one | Verified | none |
-| Items stay on the table from load to load | The table is cleared only when a new round begins ([ItemManager.gd 125-135][im125]), so a deal adds to what each seat holds (`engine/Rules.cpp`, `reloadOutcomes`) | Verified; story loads Assumed, entry 4, and the Double or Nothing clear rests on entry 9 | none |
+| The first load of a round at 2 charges deals no Hand Saw | Both seats draw from the pool without the Hand Saw on the first load of a round that starts at 2 charges ([ItemManager.gd 235-236][im235], [357-358][im357]). Only `play` deals a first load (`Table::sawWithheld`); a reload the solver looks through is never one | Verified | none |
+| Items stay on the table from load to load | The table is cleared only when a new round begins ([ItemManager.gd 125-135][im125]), so a deal adds to what each seat holds (`engine/Rules.cpp`, `reloadOutcomes`) | Verified, story loads by entry 4; after a double the game keeps the table into the next round, and `play` does not, a known difference (entry 9) | none |
 | A seat holds at most eight items | Placement stops at 8 ([ItemManager.gd 258][im258], [279][im279], [346-347][im346]). The deal stops at the limit, and a written position with a ninth item is refused | Verified for single player; Assumed for multiplayer | `itemLimit` |
 | Every Double or Nothing round draws its charges | Each round starts both seats on the same count, drawn from 2 to 4 ([RoundManager.gd 145][rm145]). `play` draws it for every round unless `--charges` is given; the advisor takes the charges a position states | Verified | `charges` |
 | p1 moves first after every load | After a load the player is handed the shotgun whatever happened before it ([ShellLoader.gd 92-98][sl92], [RoundManager.gd 264-295][rm264]). Multiplayer defaults to the seat that was to move keeping the turn (`engine/Rules.cpp`, `reloadInto`) | Verified for single player; Assumed for multiplayer | `reloadTurn` |
@@ -98,8 +107,8 @@ The game refuses four things, and so does the engine:
    first restraint is still on;
 4. taking an Adrenaline with Adrenaline ([PermissionManager.gd 65-80][pm65]).
 
-Which item each of the game's three refusal flags names is held in the scene data (entry 11
-under [Assumptions pending extraction](#assumptions-pending-extraction)). Adrenaline used on its own is a legal move: the steal runs out of time and the Adrenaline is
+Which item each of the game's three refusal flags names is set in the scene data (entry 11
+under [Scene data and known differences](#scene-data-and-known-differences)). Adrenaline used on its own is a legal move: the steal runs out of time and the Adrenaline is
 spent with nothing taken ([ItemManager.gd 439-455][im439], [470-480][im470]).
 
 A hand is a list in the order its items arrived, at most eight long. Copies of a type that sit
@@ -112,8 +121,9 @@ items in that order. Under the other opponent models the solver sorts every hand
 
 Eleven items exist. Five are the base set, four more are added by Double or Nothing, and two
 exist only in multiplayer (`engine/Items.h`). The pool a mode uses is built in
-`engine/Config.cpp`. Every draw takes one type from the pool with equal chance, with no cap on
-how many of one type a seat holds (entries 5 and 6).
+`engine/Config.cpp`. Every draw takes one type with equal chance from the types in the pool that
+the seat is below its cap for. Each type has a cap per mode, tested against the items of that
+type the seat has drawn less those it has used, and a steal moves those counts (entries 5 to 7).
 
 | Item | Effect | Modes | Confidence |
 |---|---|---|---|
@@ -123,7 +133,7 @@ how many of one type a seat holds (entries 5 and 6).
 | Handcuffs | The other seat loses its next turn ([ItemInteraction.gd 118-129][ii118]). See the handcuffs section | story, Double or Nothing | Verified |
 | Hand Saw | The next shot deals two charges ([ItemInteraction.gd 153-158][ii153]). Refused on a sawed barrel, so it does not stack | all | Verified |
 | Burner Phone | Tells the user the type of one shell past the chamber, and nobody else ([ItemInteraction.gd 172-176][ii172], [BurnerPhone.gd 13-15][bp13]). Each shell past the chamber is equally likely, except that with 8 shells loaded a pick of the eighth becomes the seventh, so the seventh is named with chance 2 in 7 and the eighth never (`engine/Rules.cpp`, `phoneOffsetWeights`). It can name a shell the user has already seen, and with one shell left it names nothing and is spent ([BurnerPhone.gd 32][bp32]). The branch probabilities are the unresolved pool, so learning one shell shifts the odds on every other. The dealer's phone is described under [The scripted dealer](#the-scripted-dealer) | Double or Nothing, multiplayer | Verified; multiplayer seats are Assumed to use the player's phone |
-| Adrenaline | Starts a steal: the user takes one item from another living seat and uses it at once, paying with the Adrenaline and the victim's copy ([ItemInteraction.gd 177-182][ii177], [64-66][ii64]; `engine/Rules.cpp`, `apply`). The thief picks the copy and, for a restraint, the victim. Adrenaline cannot be taken. Used alone it is spent with nothing taken | Double or Nothing, multiplayer | Verified; entries 7, 11 and 12 |
+| Adrenaline | Starts a steal: the user takes one item from another living seat and uses it at once, paying with the Adrenaline and the victim's copy ([ItemInteraction.gd 177-182][ii177], [64-66][ii64]; `engine/Rules.cpp`, `apply`). The thief picks the copy and, for a restraint, the victim. Adrenaline cannot be taken. Used alone it is spent with nothing taken | Double or Nothing, multiplayer | Verified, entries 7 and 11; Assumed on combining a steal with an own item, entry 12 |
 | Inverter | Flips the chamber, and nobody is shown the new type ([ItemInteraction.gd 165-171][ii165]). A chamber somebody has pinned down flips and the public counts move with it; a seat that had not seen it keeps the counts from before the flip, with the flip still to come (`engine/Tube.h`, `invertChamber` and `unflipFor`). A chamber nobody has seen keeps its place in the unresolved pool and records the flip, so the shell stays exchangeable while its odds invert. The dealer's Inverter is different and is described under [The scripted dealer](#the-scripted-dealer) | Double or Nothing, multiplayer | Verified |
 | Expired Medicine | Even odds ([MedicineManager.gd 72-75][mm72]) of `medicineHeal` (2) charges back, capped at the starting charges and nothing with a cut wire, or one charge lost, which can kill ([ItemInteraction.gd 159-164][ii159], [MedicineManager.gd 17-38][mm17], [25-27][mm25], [HealthCounter.gd 141-148][hc141]). Both branches are real chance branches, so the solver prices the gamble rather than averaging it | Double or Nothing, multiplayer | Verified for single player; Sourced for multiplayer |
 | Jammer | Marks another seat to be skipped, the same mechanism handcuffs use, and legal only in multiplayer (`engine/Rules.cpp`, `applyItemEffect` and `legalActions`). It shares the one-restraint-per-turn allowance with handcuffs, so a seat may apply at most one of either in a turn | multiplayer | Sourced as the handcuffs replacement, Assumed on sharing the one-per-turn limit |
@@ -176,9 +186,9 @@ refused as a move there even if a position is typed in with a pair in hand (`eng
 **Story stages** (`engine/Config.cpp`, `storyRound`). Three stages, each one round. The engine
 gives stage 1 two charges and no items, stage 2 four charges and 2 items per load from the base
 five, and stage 3 the six charges described below and 4 items per load from the same pool. These
-numbers match the Story Mode page; the game holds them in its scene data, so they are Assumed
-until it is extracted (entry 2). After every load p1 moves first
-([ShellLoader.gd 92-98][sl92]), and a sawed barrel survives a load that a Beer starts.
+numbers match the Story Mode page and the game's scene data (entry 2). A seat is dealt at most
+two Cigarettes (entry 5). After every load p1 moves first ([ShellLoader.gd 92-98][sl92]), and a
+sawed barrel survives a load that a Beer starts.
 
 **Stage 3, and what a charge count means there.** In the third stage a hit that leaves a seat
 on 2 or fewer charges cuts its wire and sets it to 1. From then on the next hit kills, and
@@ -193,13 +203,13 @@ anywhere else, and once the wire is cut they spend the item and change nothing. 
 Medicine is plain subtraction, though the story deals none (entry 10). The floor is a setting,
 `--heal-floor`, and it is 1 everywhere else, which means healing works on any living seat.
 
-The Story Mode page says stage 1 and the first load of stage 2 are fixed (1 live and 2 blank,
-then 3 live and 2 blank, then 1 live and 1 blank). Those loads live in the scene data, which has
-not been extracted, so the engine draws every story load from the general distribution
-(entries 1 and 2). It takes a load as given in a position and draws only when it looks past a
-reload, so a fixed load can be typed in, and `loadTable` is there for anybody who wants to pin
-one. A story stage played with `play`, against either opponent, draws every load from the
-general distribution, which can deal loads the stage never does.
+The game plays each story stage's loads in a fixed order, listed under entry 2, which agrees
+with the Story Mode page where the page gives them. The engine does not follow that order: it
+draws every story load from the general distribution, a known difference. It takes a load as
+given in a position and draws only when it looks past a reload, so a fixed load can be typed
+in, and `loadTable` is there for anybody who wants to pin one. A story stage played with
+`play`, against either opponent, draws every load from the general distribution, which can deal
+loads the stage never does.
 
 The engine models one round at a time, so the sequencing of the three stages belongs to the
 caller, not to the rules.
@@ -209,7 +219,9 @@ pool: the base five plus Burner Phone, Adrenaline, Inverter and Expired Medicine
 default configuration (`engine/Config.h`), because it is the mode most positions come from.
 When a round is set up the game draws, for every load in its list, the charges (2 to 4), the
 shells (one of the seven loads above) and the item count (2 to 5), and turns items on for every
-load ([RoundManager.gd 142-157][rm142]). The round's charges are those of its first load, both
+load ([RoundManager.gd 142-157][rm142]). The list holds five loads, and from the sixth load of a
+round on every load repeats the fifth (entry 1). Each type has a cap on how many of it a seat is
+dealt (entry 5). The round's charges are those of its first load, both
 seats start with them, and healing is capped at them ([HealthCounter.gd 126-135][hc126],
 [141-148][hc141]). The advisor takes the charges a position states and defaults to 4; `play`
 draws them for every round. The engine carries the item count as a range (`itemsPerLoad` and
@@ -260,13 +272,15 @@ narrated, and `rules` prints what they are currently set to. Each mode starts fr
 | Sawed barrel across a reload (`sawSurvivesReload`) | survives | survives | does not survive | Verified for single player ([ItemInteraction.gd 130-141][ii130], [RoundManager.gd 196-234][rm196]); Assumed for multiplayer |
 | A blank the dealer's seat fires into itself keeps the saw (`dealerSeatBlankKeepsSaw`, no option) | yes | yes | no | Verified for single player ([DealerIntelligence.gd 305-324][di305]); Assumed for multiplayer |
 | A reload releases handcuffs (`reloadClearsCuffs`) | yes | yes | yes, for the Jammer | Verified for single player ([RoundManager.gd 200][rm200]); Assumed for multiplayer |
-| Items dealt per load (`itemsPerLoad`, `itemsPerLoadMax`) | 0, 2 and 4 by stage | 2 to 5, modelled at 4 | 2 | Verified for Double or Nothing ([RoundManager.gd 154][rm154]); Assumed for story (entry 2) and multiplayer |
+| Items dealt per load (`itemsPerLoad`, `itemsPerLoadMax`) | 0, 2 and 4 by stage | 2 to 5, modelled at 4 | 2 | Verified for single player ([RoundManager.gd 154][rm154]; story by entry 2); Assumed for multiplayer |
 | Item limit (`itemLimit`) | 8 | 8 | 8 | Verified for single player ([ItemManager.gd 258][im258]); Assumed for multiplayer |
 | Expired Medicine (`medicineSuccess`, `medicineHeal`) | not dealt (entry 10) | 50 percent, 2 back, 1 lost | the same | Verified for single player ([MedicineManager.gd 72-75][mm72]); Sourced for multiplayer |
 | Heal floor (`healFloor`) | 2 in stage 3, 1 before it | 1 | 1 | Verified ([HealthCounter.gd 91-105][hc91]) |
-| Charges (`charges`) | 2, 4 and 5 by stage | 4 in the advisor; drawn from 2 to 4 per round in `play` ([RoundManager.gd 145][rm145]) | 4 | Verified for Double or Nothing; Assumed for story (entry 2) and multiplayer |
-| Shell loads (`loadTable`) | the general distribution | the seven loads | the general distribution | Verified for Double or Nothing ([RoundManager.gd 148-152][rm148]); Assumed otherwise (entries 1 and 2) |
-| Item pool (`itemPool`) | the base five | the nine | the nine minus Handcuffs, plus Jammer and Remote | Sourced; Assumed on per-type caps (entry 5) |
+| Charges (`charges`) | 2, 4 and 5 by stage | 4 in the advisor; drawn from 2 to 4 per round in `play` ([RoundManager.gd 145][rm145]) | 4 | Verified for single player (story by entry 2); Assumed for multiplayer |
+| Shell loads (`loadTable`) | the general distribution | the seven loads | the general distribution | Verified for Double or Nothing ([RoundManager.gd 148-152][rm148]); a known difference for story (entry 2); Assumed for multiplayer |
+| Every load from the sixth repeats the fifth (`repeatFifthLoad`, no option) | no, a known difference (entry 2) | yes | no | Verified for Double or Nothing (entry 1); Assumed for multiplayer |
+| Item pool (`itemPool`) | the base five | the nine | the nine minus Handcuffs, plus Jammer and Remote | Verified for single player (entries 5 and 6); Sourced for multiplayer |
+| Caps per type (`itemCaps`, no option) | Cigarettes 2, and 8 for each other type, which a seat's eight places already bound | Hand Saw 3, Magnifying Glass 3, Beer 2, Cigarettes 1, Handcuffs 1, Expired Medicine 1, Burner Phone 1, Adrenaline 2, Inverter 8 | none | Verified for single player (entry 5); Assumed for multiplayer |
 
 The settings with a different answer in multiplayer are the ones worth trying. The turn owner
 after a reload decides whether emptying the tube hands the initiative away or keeps it, which
@@ -276,43 +290,88 @@ Medicine at the older odds of 40 percent, from before version 1.2.1, makes the i
 resort rather than a positive gamble. More items per load makes the item game dominate the shell
 game and raises the value of reaching a reload alive.
 
-## Assumptions pending extraction
+## Scene data and known differences
 
-The game's scripts read some of their rules from scene data, which the pinned decompilation does
-not contain. Until those fields are extracted the engine follows the assumption under each one.
-The solver points here with every answer.
+The game's scripts read some of their rules from scene data, which the pinned decompilation
+does not contain. These twelve entries are those rules. The values below were read from the
+scene data of the Steam release named under
+[How to read the confidence markers](#how-to-read-the-confidence-markers); each is stated in
+words, with the script line that reads it, and the scene data itself is not reproduced here.
+Nine entries are Verified and the engine follows them. Entries 2 and 9 are known differences:
+the game's rule is known and the engine does not follow it. Entry 12 is still Assumed. The
+solver points here with every answer.
 
-1. Assumed, pending extraction of `RoundManager.batchArray` in `res://scenes/main.tscn` (each
-   RoundBatch's `batchIndex`, `roundArray` size and RoundClass ids). Every load of a round is
-   drawn afresh.
-2. Assumed, pending extraction of the story RoundClass fields `amountLive`, `amountBlank`,
-   `numberOfItemsToGrab`, `usingItems`, `startingHealth` and `isFirstRound`. Story loads use the
-   general load distribution, items 0, 2 and 4, and charges 2, 4 and 6 (stage 3 modelled as 5
-   with a heal floor).
-3. Assumed, pending extraction of the RoundClass fields `insertingInRandomOrder` and
-   `shufflingArray`. The firing order is a hidden uniform shuffle.
-4. Assumed, pending extraction of RoundClass `usingItems` on the story entries. Held items stay
-   usable by both seats on every load.
-5. Assumed, pending extraction of `Amounts.array_amounts` (`itemName`, `amount_main`,
-   `amount_don` and `amount_active`). No per-type caps; each mode's pool is as listed.
-6. Assumed, pending extraction of the `array_amounts` entry count and names. Each type is listed
-   once, so the draw is uniform over types.
-7. Assumed, pending extraction of the `array_amounts[0]` `itemName` and the stealable types'
-   amounts. Steals do not change later deals.
-8. Assumed, pending extraction of the CompartmentManager `animator_compartment` "clear items"
-   track. Counters reset with the table.
-9. Assumed, pending extraction of the signals or animation tracks on the Double or Nothing path
-   that call `ItemManager.ItemClear_Remote` (`SetupItemClear`), or that set `newBatchHasBegun`
-   before `BeginItemGrabbing`. The table and the Dealer's item list are cleared at each new
-   round.
-10. Assumed, pending extraction of the "expired medicine" `amount_main` and the stage 3
-    `startingHealth`. Expired Medicine is not dealt in story, and a failed dose costs one charge;
-    if Expired Medicine were dealt in stage 3, a seat left at 2 or less by a failed dose would be
-    cut to 1 by the next non-lethal hit on either seat ([HealthCounter.gd 91-105][hc91]).
-11. Assumed, pending extraction of `PermissionManager.stackDisabledItemArray` at indices 0, 4
-    and 5. The three refusals name the Hand Saw, Handcuffs and Adrenaline.
-12. Assumed, pending extraction of the camera socket "enemy items", the player-side
-    PickupIndicator colliders and the raycast mask. A steal cannot be combined with an own item.
+1. **Verified.** Each round holds a list of five loads. In Double or Nothing all five are drawn
+   when the round is set up ([RoundManager.gd 142-157][rm142], called at [161][rm161]), and the
+   list is stepped through one load at a time, the fifth repeating once it is reached
+   ([RoundManager.gd 197][rm197]). So the first five loads of a round are independent draws, and
+   every load from the sixth on has the fifth load's live count, blank count and item count. The
+   engine counts loads in the state and keeps the fifth load's counts (`GameState::load`), and
+   from the sixth load on deals the fifth again, in `play` and in the search
+   (`engine/Rules.cpp`, `nextLoads`). A written position gives its load with `load=`, and the
+   fifth load's counts with it from `load=5` on. A position without `load=` is taken as one of
+   the first five loads, so every later load is drawn afresh.
+2. **A known difference: story loads.** Each story stage plays a fixed list of five loads, the
+   fifth repeating ([RoundManager.gd 197][rm197]). Stage 1 plays 1 live and 2 blank, then 3 and
+   2, 3 and 2, 3 and 3, and 5 and 2. Stage 2 plays 1 and 1, 2 and 2, 3 and 2, 3 and 3, and 5
+   and 2. Stage 3 plays 1 and 2, 4 and 4, 3 and 2, 4 and 2, and 5 and 3. The engine draws every
+   story load from the general distribution instead. The stages' starting charges (2, 4 and 6,
+   read at [HealthCounter.gd 39-40][hc39]) and items per load (none in stage 1, where items are
+   off, then 2 and 4, read at [ItemManager.gd 346][im346]) are Verified, and the engine uses
+   them.
+3. **Verified.** The firing order is a hidden uniform shuffle: every story load and every
+   Double or Nothing load is set to insert its shells in random order, and the order is shuffled
+   when it is ([ShellSpawner.gd 89-91][ss89]). A second flag, on for some loads, shuffles only
+   the order in which the shells are shown ([ShellSpawner.gd 118-119][ss118]).
+4. **Verified.** Items are off for every load of story stage 1 and on for every load of stages 2
+   and 3 ([RoundManager.gd 230][rm230]), so no story load locks the items a seat holds.
+5. **Verified.** Every type has a cap on how many of it a seat is dealt. The cap is set per mode
+   when the game starts ([RoundManager.gd 137-139][rm137] for story,
+   [EndlessMode.gd 24-25][em24] for Double or Nothing). In Double or Nothing it is 3 for the Hand
+   Saw and the Magnifying Glass, 2 for Beer and Adrenaline, 1 for Cigarettes, Handcuffs, Expired
+   Medicine and the Burner Phone, and 8 for the Inverter. In story it is 2 for Cigarettes, 8 for
+   the other four base types, which a seat's eight places already bound, and 0 for the four
+   Double or Nothing types, which keeps them out of the story pool. A draw passes over a type of
+   cap 0, and a type is drawn for a seat only while that seat's count of it is below the cap
+   ([ItemManager.gd 229-232][im229] for the player, [352-355][im352] for the Dealer). A seat's
+   count of a type rises with every one it is dealt ([248][im248], [375][im375]), falls when it
+   uses one ([ItemInteraction.gd 107-111][ii107], [DealerIntelligence.gd 237-241][di237]) or
+   when a dealt item finds no room ([ItemManager.gd 287][im287]), and is reset with the table
+   (entry 8). The engine keeps the caps on `RuleConfig::itemCaps` (`engine/Config.h`) and
+   applies them to every deal, in `play` and in the search (`engine/Rules.cpp`, `dealPool`).
+   Multiplayer has no caps.
+6. **Verified.** The caps list names each of the nine types once, so a draw is uniform over the
+   types a seat is below its cap for ([ItemManager.gd 229-236][im229]).
+7. **Verified.** A steal moves the counts away from what each seat holds. When the player
+   steals, the Dealer's count of the stolen type falls ([ItemInteraction.gd 97-101][ii97]), and
+   so does the player's own count of it, for an item the player was never dealt
+   ([107-111][ii107]). When the Dealer steals, its own count of the stolen type falls, its
+   Adrenaline stays counted ([DealerIntelligence.gd 237-258][di237]), and the player's count of
+   the type falls only for the Hand Saw: the loop that lowers it stops after the first type in
+   the caps list, which is the Hand Saw ([HandManager.gd 79-82][hm79]). The engine keeps each
+   seat's difference between its count and its hand in the state (`GameState::tallyGap`) and
+   moves it on every steal (`engine/Rules.cpp`, `noteSteal`). A written position gives the
+   differences with `tally=`; one without it takes every count to be what the seat holds.
+8. **Verified.** The counts are reset when the table is cleared: the animation that clears the
+   table calls the reset partway through ([ItemManager.gd 541-550][im541]).
+9. **A known difference: the round after a double.** In Double or Nothing the table is cleared
+   only when a new round begins with a flag set that only the end of a round sets
+   ([ItemManager.gd 125-135][im125], [RoundManager.gd 508][rm508]). The last round of a run
+   returns before that line ([497][rm497]), a double restarts the run without it
+   ([RoundManager.gd 438-456][rm438], [466-471][rm466]), and the other way to clear the table
+   ([ItemManager.gd 96-114][im96]) is not called from anywhere in the scripts or the scene data.
+   So the items, the Dealer's item list and the counts carry from the last round of a run into
+   the first round after a double. This is read from the scripts and the scene data and has not
+   been seen in play. `play` starts every round with an empty table. The advisor takes a position
+   as written, so a position read from the table is not affected.
+10. **Verified.** Expired Medicine has a story cap of 0, so no story stage deals it (entry 5),
+    and stage 3 starts at 6 charges ([HealthCounter.gd 39-40][hc39]). A failed dose costs one
+    charge.
+11. **Verified.** The three refusal flags name, in order, the Hand Saw, Handcuffs and Adrenaline:
+    the list they index holds the Hand Saw, Magnifying Glass, Beer, Cigarettes, Handcuffs and
+    Adrenaline, and the flags are its entries 0, 4 and 5 ([PermissionManager.gd 65-80][pm65]).
+12. **Assumed**, until the Dealer's item colliders, the player's pickup colliders and the
+    raycast mask are read from the scene data. A steal cannot be combined with an own item.
 
 ## The scripted dealer
 
@@ -470,13 +529,13 @@ Entries 7 and 11, which concern the scripted dealer's own rules, are also stated
    stopped there. A best move that holds for one more reload can still change further out, so
    this narrows the approximation rather than removing it.
 2. **One fixed spread of dealt items.** A reload deals each seat one fixed set of items, taken
-   from the pool in order starting at the seat's own index, rather than a random draw
-   (`engine/Rules.cpp`, `reloadOutcomes`). The game draws every item at random
+   from the pool in order starting at the seat's own index and passing over any type the seat
+   is at its cap for, rather than a random draw (`engine/Rules.cpp`, `reloadOutcomes`). The game draws every item at random
    ([ItemManager.gd 229-236][im229]). Enumerating the deals would multiply the work by thousands
    per reload, for a value conditioned on what happens a reload or more ahead. `--deals N`
    replaces this entry and the next one: each load past the tube is paired with N deals drawn
-   the way the game draws them, every type in the pool equally likely and the count spread
-   evenly over its range, and the answer averages over them (`engine/Rules.cpp`,
+   the way the game draws them, every type the seat is below its cap for equally likely and the
+   count spread evenly over its range, and the answer averages over them (`engine/Rules.cpp`,
    `sampledReloadOutcomes`). The deals come from a fixed seed and the sample's index, so every
    position at one depth of the search meets the same N deals, and two moves are compared over
    the same futures. The average over N deals is an estimate, so it carries sampling error, and
@@ -485,7 +544,9 @@ Entries 7 and 11, which concern the scripted dealer's own rules, are also stated
    mode's range rounded up, so the 2 to 5 of Double or Nothing is modelled at 4
    (`RuleConfig::itemsDealtPerLoad`). The game draws the count for every load
    ([RoundManager.gd 154][rm154]). The model line at the head of every answer names the count.
-   Under `--deals N` the count is drawn with the deal, and the model line says so.
+   Under `--deals N` the count is drawn with the deal, and the model line says so. From the
+   sixth load of a Double or Nothing round on, a reload deals the fifth load's count, as the game
+   does, whenever the position says what that count was.
 4. **No inference from other seats' choices.** A choice does not infer a shell's type from what
    another seat chose to do, such as a dealer Inverter used only on a chamber it knows is blank
    (`solver/Solver.cpp`, `blindChoiceValue`). A player who makes that inference can do better
@@ -517,9 +578,10 @@ Entries 7 and 11, which concern the scripted dealer's own rules, are also stated
     shell it may have worked out from its own phone, the advisor takes the Dealer's memory as
     fresh. It prints a line when this happens.
 11. **The dealer's item list at a new round.** The Dealer's item list starts every round empty.
-    The game clears it with the table when a new round begins ([ItemManager.gd 125-135][im125];
-    entry 9 on the Double or Nothing path), except when that round begins with no item on the
-    table and no clear has yet been requested in the session. `play` starts every round with
+    The game clears it with the table when a new round begins ([ItemManager.gd 125-135][im125]),
+    except when that round begins with no item on the table and no clear has yet been requested
+    in the session, and except in the first round after a double, which keeps the table
+    (entry 9 under [Scene data and known differences](#scene-data-and-known-differences)). `play` starts every round with
     the list empty, and the advisor reads it from `listcigs`.
 
 **What the item count costs.** On the position
@@ -611,10 +673,9 @@ means items per load.
 - [Remote](https://buckshot-roulette.fandom.com/wiki/Remote)
 
 The rows marked Verified are read from the decompiled scripts pinned and linked under
-[The scripted dealer](#the-scripted-dealer), not from the wiki. What the scripts leave to the
-game's scene data is listed under
-[Assumptions pending extraction](#assumptions-pending-extraction), and each entry names the
-field that would settle it.
+[The scripted dealer](#the-scripted-dealer), and from the game's scene data, not from the wiki.
+What the scripts take from the scene data is stated in words under
+[Scene data and known differences](#scene-data-and-known-differences), each value with the script line that reads it.
 
 [bp13]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/BurnerPhone.gd#L13-L15
 [bp32]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/BurnerPhone.gd#L32
@@ -643,6 +704,7 @@ field that would settle it.
 [di204]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/DealerIntelligence.gd#L204-L205
 [di206]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/DealerIntelligence.gd#L206-L215
 [di231]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/DealerIntelligence.gd#L231-L235
+[di237]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/DealerIntelligence.gd#L237-L258
 [di243]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/DealerIntelligence.gd#L243-L257
 [di244]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/DealerIntelligence.gd#L244-L245
 [di261]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/DealerIntelligence.gd#L261
@@ -665,13 +727,19 @@ field that would settle it.
 [di426]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/DealerIntelligence.gd#L426-L430
 [dm51]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/DeathManager.gd#L51-L53
 [dm94]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/DeathManager.gd#L94-L100
+[em24]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/EndlessMode.gd#L24-L25
+[hc39]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/HealthCounter.gd#L39-L40
 [hc91]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/HealthCounter.gd#L91-L105
 [hc126]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/HealthCounter.gd#L126-L135
 [hc130]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/HealthCounter.gd#L130
 [hc131]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/HealthCounter.gd#L131-L134
 [hc141]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/HealthCounter.gd#L141-L148
-[hm156]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/HandManager.gd#L156
 [hm40]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/HandcuffManager.gd#L40-L56
+[hm79]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/HandManager.gd#L79-L82
+[hm156]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/HandManager.gd#L156
+[ii64]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/ItemInteraction.gd#L64-L66
+[ii97]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/ItemInteraction.gd#L97-L101
+[ii107]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/ItemInteraction.gd#L107-L111
 [ii117]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/ItemInteraction.gd#L117-L182
 [ii118]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/ItemInteraction.gd#L118-L129
 [ii130]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/ItemInteraction.gd#L130-L141
@@ -682,31 +750,43 @@ field that would settle it.
 [ii165]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/ItemInteraction.gd#L165-L171
 [ii172]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/ItemInteraction.gd#L172-L176
 [ii177]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/ItemInteraction.gd#L177-L182
-[ii64]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/ItemInteraction.gd#L64-L66
+[im96]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/ItemManager.gd#L96-L114
 [im125]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/ItemManager.gd#L125-L135
 [im229]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/ItemManager.gd#L229-L236
 [im235]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/ItemManager.gd#L235-L236
+[im248]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/ItemManager.gd#L248
 [im258]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/ItemManager.gd#L258
 [im279]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/ItemManager.gd#L279
+[im287]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/ItemManager.gd#L287
 [im346]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/ItemManager.gd#L346-L347
+[im352]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/ItemManager.gd#L352-L355
 [im357]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/ItemManager.gd#L357-L358
 [im368]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/ItemManager.gd#L368
+[im375]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/ItemManager.gd#L375
 [im439]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/ItemManager.gd#L439-L455
 [im470]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/ItemManager.gd#L470-L480
+[im541]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/ItemManager.gd#L541-L550
 [mm17]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/MedicineManager.gd#L17-L38
 [mm25]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/MedicineManager.gd#L25-L27
 [mm72]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/MedicineManager.gd#L72-L75
 [pm65]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/PermissionManager.gd#L65-L80
+[rm137]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/RoundManager.gd#L137-L139
 [rm142]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/RoundManager.gd#L142-L157
 [rm145]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/RoundManager.gd#L145
 [rm148]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/RoundManager.gd#L148-L152
 [rm154]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/RoundManager.gd#L154
+[rm161]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/RoundManager.gd#L161
 [rm196]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/RoundManager.gd#L196-L234
 [rm197]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/RoundManager.gd#L197
 [rm200]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/RoundManager.gd#L200
+[rm230]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/RoundManager.gd#L230
 [rm264]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/RoundManager.gd#L264-L295
 [rm308]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/RoundManager.gd#L308-L325
 [rm315]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/RoundManager.gd#L315
+[rm438]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/RoundManager.gd#L438-L456
+[rm466]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/RoundManager.gd#L466-L471
+[rm497]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/RoundManager.gd#L497
+[rm508]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/RoundManager.gd#L508
 [se32]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/ShellEjectManager.gd#L32
 [se44]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/ShellEjectManager.gd#L44
 [se56]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/ShellEjectManager.gd#L56
@@ -716,4 +796,6 @@ field that would settle it.
 [sm14]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/SegmentManager.gd#L14-L17
 [ss55]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/ShellSpawner.gd#L55-L57
 [ss71]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/ShellSpawner.gd#L71-L81
+[ss89]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/ShellSpawner.gd#L89-L91
 [ss113]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/ShellSpawner.gd#L113
+[ss118]: https://github.com/thecatontheceiling/buckshotroulette/blob/34531a4c5e26ec44320c5197e2f678ce1a7b8d00/ShellSpawner.gd#L118-L119

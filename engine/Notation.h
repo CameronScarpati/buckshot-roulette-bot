@@ -28,6 +28,11 @@ namespace bsr {
 ///   dir=ccw            turn order runs counter clockwise (a remote was used)
 ///   listcigs           the dealer's item list from its last pass still holds
 ///                      Cigarettes that p1 owns (two seats only)
+///   load=3             the tube holds the round's third load; load=5:2L3B:4
+///                      is the fifth load or a later one, and the fifth dealt
+///                      two live, three blank and four items a seat
+///   tally=p1:cig-1     the game's count of seat 1's Cigarettes is one below
+///                      the copies it holds, after a steal (two seats only)
 ///
 /// A whole position, read by `parsePosition`, may also carry:
 ///

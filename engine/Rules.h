@@ -69,6 +69,31 @@ std::vector<Outcome> sampledReloadOutcomes(const GameState& state, const RuleCon
 std::vector<std::tuple<std::uint8_t, std::uint8_t, double>> loadDistribution(
     const RuleConfig& config);
 
+/// The shell compositions the next load of `state` may draw. Once the tube
+/// holds a round's fifth load or a later one and the rule set repeats the
+/// fifth, the next load is the fifth again, with probability one.
+std::vector<std::tuple<std::uint8_t, std::uint8_t, double>> nextLoads(const GameState& state,
+                                                                      const RuleConfig& config);
+
+/// Whether the next load of `state` repeats the round's fifth.
+bool repeatsFifth(const GameState& state, const RuleConfig& config);
+
+/// Count a load just dealt into `state->load`, keeping the fifth's shells and
+/// item count, when the load is known. A table counts from its first load; a
+/// position that does not state its load stays unknown.
+void countLoad(GameState* state, std::uint8_t live, std::uint8_t blank, std::uint8_t items);
+
+/// Whether the rule set's limits let `seat` be dealt one more `item`.
+bool mayBeDealt(const GameState& state, int seat, Item item, const RuleConfig& config);
+
+/// The items `seat` draws its next item from: the rule set's pool in order,
+/// less every type at its limit, and less the Hand Saw when `noSaw` is set.
+std::vector<Item> dealPool(const GameState& state, int seat, const RuleConfig& config, bool noSaw);
+
+/// Move the game's item counts as a steal of `stolen` by `thief` does. Only a
+/// two-seat table in story mode or Double or Nothing keeps counts.
+void noteSteal(GameState* state, int thief, Item stolen, const RuleConfig& config);
+
 /// Load `live` and `blank` shells into an empty tube and apply what a load does
 /// to the table: a sawed barrel stays sawed where the rules say so, handcuffs
 /// come off where the rules say so, the turn goes to the seat the rules name

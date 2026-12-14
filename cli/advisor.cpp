@@ -500,10 +500,11 @@ bool isLegal(const Session& session, const Action& action) {
 /// Take what an item use spends from the hands, for the uses whose effect is
 /// recorded here rather than by the rules: a steal spends the thief's first
 /// Adrenaline and the copy it took, any other use the copy it names.
-void pay(GameState* state, const Action& action) {
+void pay(GameState* state, const Action& action, const RuleConfig& config) {
   if (action.isSteal()) {
     state->players[state->current].hand.removeCopy(Item::Adrenaline, 0);
     state->players[action.stealFrom].hand.removeCopy(action.stolen, action.copy);
+    rules::noteSteal(state, state->current, action.stolen, config);
   } else {
     state->players[state->current].hand.removeCopy(action.item, action.copy);
   }
@@ -694,7 +695,7 @@ bool recordGlass(Session* session, const Action& action, const std::string& form
     // the type it is pinned to, which the advised seat did not see.
     const GameState before = session->state;
     session->history.push_back(point);
-    pay(&session->state, action);
+    pay(&session->state, action, session->config);
     finishEvent(session, point.state, before, action, Shell::Unknown);
     std::cout << "The chamber was inverted before anyone saw it, so the glass is recorded as "
                  "used and what it showed is left out: p"
@@ -731,7 +732,7 @@ bool recordGlass(Session* session, const Action& action, const std::string& form
   const GameState before = session->state;
   session->history.push_back(point);
   session->state = probe;
-  pay(&session->state, action);
+  pay(&session->state, action, session->config);
   if (unseen) session->narration.unseen = static_cast<std::uint8_t>(session->narration.unseen | 1u);
   finishEvent(session, point.state, before, action, Shell::Unknown);
   return true;
@@ -776,7 +777,7 @@ bool recordPhone(Session* session, const Action& action, const std::string& form
     }
     const Snapshot point = snapshot(*session);
     session->history.push_back(point);
-    pay(&session->state, action);
+    pay(&session->state, action, session->config);
     if (size >= 2) {
       UnseenRead read;
       read.seat = static_cast<std::uint8_t>(seat);
@@ -856,7 +857,7 @@ bool recordPhone(Session* session, const Action& action, const std::string& form
   const GameState before = session->state;
   session->history.push_back(point);
   session->state = probe;
-  pay(&session->state, action);
+  pay(&session->state, action, session->config);
   finishEvent(session, point.state, before, action, Shell::Unknown);
   return true;
 }
@@ -964,7 +965,7 @@ bool recordDealerInversion(Session* session, const Action& action) {
   written.chamberInverted = false;
   written.pinnedFlip = false;
   session->narration.unseen = static_cast<std::uint8_t>(session->narration.unseen & ~1u);
-  pay(&session->state, action);
+  pay(&session->state, action, session->config);
   session->history.push_back(point);
   finishEvent(session, point.state, before, action, Shell::Unknown);
   return true;
@@ -1714,6 +1715,12 @@ int main(int argc, char** argv) {
       // phone reads and the dealer's turn memory all go with it.
       GameState next = session.state;
       rules::reloadInto(&next, probe.tube.live, probe.tube.blank, session.config);
+      // A known load number counts on, and the fifth load keeps its counts
+      // with the item count the search uses, as a reload in the search does.
+      if (session.config.repeatFifthLoad) {
+        rules::countLoad(&next, probe.tube.live, probe.tube.blank,
+                         session.config.itemsDealtPerLoad());
+      }
       session.history.push_back(snapshot(session));
       session.state = next;
       session.narration = Narration{};

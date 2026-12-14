@@ -85,6 +85,20 @@ struct RuleConfig {
   /// multiplayer use it, an assumption until the story loads are extracted.
   std::vector<std::pair<std::uint8_t, std::uint8_t>> loadTable;
 
+  /// The most copies of each type the game deals one seat, read against the
+  /// game's own count for that seat (`GameState::tally`), or 0 for no limit. A
+  /// type is dealt to a seat only while its count is below the limit
+  /// (ItemManager.gd 229-232 for seat 1, 352-355 for seat 2). Story mode takes
+  /// the limits RoundManager.gd 137-139 sets and Double or Nothing the ones
+  /// EndlessMode.gd 24-25 sets, both from the item amounts of the main scene.
+  /// Multiplayer has none.
+  IndexedArray<std::uint8_t, kItemCount> itemCaps{};
+
+  /// Whether every load after a round's fifth repeats the fifth's live and
+  /// blank shells and its item count, as Double or Nothing's do
+  /// (RoundManager.gd 142-157, 161, 197).
+  bool repeatFifthLoad = false;
+
   ReloadTurn reloadTurn = ReloadTurn::PlayerFirst;
 
   /// Whether a sawed barrel survives a reload. In story mode and Double or

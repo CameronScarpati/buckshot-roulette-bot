@@ -101,7 +101,7 @@ TEST(Moves, AdrenalineOnItsOwnIsSpentAndAStealTakesTheItem) {
   expectOutcomes(applyText(state, "use Adrenaline", config()),
                  {{"p1=2/2 p2=2/2[cig] tube=1L1B turn=p1", 1.0}});
   expectOutcomes(applyText(state, "steal Cigarettes from p2 and use it", config()),
-                 {{"p1=2/2 p2=2/2 tube=1L1B turn=p1", 1.0}});
+                 {{"p1=2/2 p2=2/2 tube=1L1B turn=p1 tally=p1:cig-1", 1.0}});
 }
 
 TEST(Moves, OnlyTheGamesOwnRefusalsRemoveAMove) {

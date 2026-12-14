@@ -246,6 +246,15 @@ class Search {
         reloadDealsDealerAdrenaline_ = true;
       }
     }
+    // The spread passes over a type at its limit and can reach an Adrenaline
+    // further on, and a repeated fifth load can deal more than the middle
+    // count, so any limit counts as a possible Adrenaline.
+    const bool anyLimit = std::any_of(config.itemCaps.begin(), config.itemCaps.end(),
+                                      [](std::uint8_t cap) { return cap != 0; });
+    if ((anyLimit || config.repeatFifthLoad) &&
+        std::find(pool.begin(), pool.end(), Item::Adrenaline) != pool.end()) {
+      reloadDealsDealerAdrenaline_ = true;
+    }
   }
 
   /// Put a position into the form the memo stores. Item order and the
@@ -256,6 +265,16 @@ class Search {
   /// Adrenaline, so p1's hand is sorted when it holds none and no reload the
   /// search still looks through deals it one.
   void canonicalise(GameState* state, int reloadsLeft) const {
+    // The load number and the item counts are read only by a reload, so a
+    // position the search will not reload from forgets them, as does one
+    // whose rules never repeat a load.
+    if (reloadsLeft <= 0 || !config_.repeatFifthLoad) {
+      state->load = 0;
+      state->fifthLive = 0;
+      state->fifthBlank = 0;
+      state->fifthItems = 0;
+    }
+    if (reloadsLeft <= 0) state->tallyGap = {};
     if (options_.opponent != OpponentModel::Dealer) {
       for (int i = 0; i < state->playerCount; ++i) state->players[i].hand.sortCanonical();
       state->dealerListCigs = false;
