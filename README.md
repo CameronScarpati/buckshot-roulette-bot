@@ -255,6 +255,30 @@ is large. On one machine the solver's first move in this round took about four m
 4.5 GB of memory, and its search stopped at the node limit, which the move says. With
 `--reloads 1` the same move took about eight seconds and 0.3 GB.
 
+### Looking further ahead
+
+Two options change what the search does past the load in the tube. Neither is on by default.
+
+```sh
+./build/advisor --position "p1=2/4[saw,mg] p2=4/4[beer,cuff] tube=2L3B turn=p1" --opponent dealer --reloads auto --deals 8
+```
+
+- `--reloads auto` searches through no reloads, then one, then two, up to six, and stops at the
+  first depth where every line ends inside the reloads searched, or where the best move is the
+  one the depth before it chose. A depth that runs past the node limit is dropped and the depth
+  before it answers. The answer ends by saying which depth it came from and why it stopped.
+  The JSON answer carries the same as `reloadsSearched` and `settled`.
+- `--deals N` deals the items at a reload the way the game does: every type in the pool is
+  equally likely, and the count is spread evenly over its range, 2 to 5 in Double or Nothing.
+  Every load the search looks through is paired with N such deals, and the answer averages over
+  them. The N deals come from a fixed seed, so every position at one depth meets the same ones
+  and two moves are compared over the same futures. An average over N deals is an estimate, and
+  each deal multiplies the work past a reload, so a multiple of four, which gives each count of
+  2 to 5 the same weight, is the sensible choice.
+
+Both options work in `play` as well, and the `reloads auto` command does the same in an advisor
+session.
+
 ### Against the dealer
 
 ```sh
@@ -560,14 +584,16 @@ prints all of this.
   loads the game never deals. [docs/RULES.md](docs/RULES.md#the-scripted-dealer) lists each
   rule and each approximation with its source line.
 - **The reload boundary is a cutoff.** Looking through more reloads costs more time, and at
-  the end of the budget a position is valued by charges in hand.
+  the end of the budget a position is valued by charges in hand. `--reloads auto` moves the
+  cutoff as far out as the move needs: see [Looking further ahead](#looking-further-ahead).
 - **The item deal at a reload is one fixed spread, not a distribution.** Inside the search,
   each living seat takes items from the pool in turn, starting at its own seat index, adds them
   after what it already holds, and stops at the per-load count or the item limit, rather than
   drawing at random. Enumerating every possible deal would multiply the state space by
   thousands, and [docs/RULES.md](docs/RULES.md) records this as an approximation, along with
   the item count, which a live game redraws at every load and the search takes at the middle
-  of its range, rounded up: Double or Nothing deals 2 to 5, and the search deals 4.
+  of its range, rounded up: Double or Nothing deals 2 to 5, and the search deals 4. `--deals N`
+  draws the deals at random instead: see [Looking further ahead](#looking-further-ahead).
 - **Some rules are still assumptions.** The game keeps the story stages' loads, the item pool
   and a few more numbers in scene files that have not been extracted, so the engine follows a
   stated assumption for each, and every answer says so.

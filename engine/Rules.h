@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
 #include <vector>
 
 #include "engine/Config.h"
@@ -47,6 +48,22 @@ std::vector<Outcome> apply(const GameState& state, const Action& action, const R
 /// one count it deals, among the approximations.
 std::vector<Outcome> reloadOutcomes(const GameState& state, const RuleConfig& config,
                                     bool dealItems);
+
+/// Every load a reload can produce, each paired with `samples` deals drawn at
+/// random the way the game draws them: every living seat takes the load's
+/// count of items, one at a time, each type in the pool equally likely, and
+/// stops at the table limit (ItemManager.gd 229-236, 346-347). The count is
+/// spread evenly over its range (RoundManager.gd 154): sample k deals the k-th
+/// count of the range, wrapping round, so a multiple of the range's length
+/// gives every count the same weight. Each branch carries the load's
+/// probability divided by `samples`.
+///
+/// The deals depend only on `seed` and the sample index, never on the state,
+/// so every position handed the same seed meets the same deals. Two moves
+/// compared at one reload are then compared over the same futures, which
+/// keeps the sampling noise out of the difference between them.
+std::vector<Outcome> sampledReloadOutcomes(const GameState& state, const RuleConfig& config,
+                                           int samples, std::uint64_t seed);
 
 /// The shell compositions a reload may draw, as (live, blank, probability).
 std::vector<std::tuple<std::uint8_t, std::uint8_t, double>> loadDistribution(

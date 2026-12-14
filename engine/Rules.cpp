@@ -510,5 +510,76 @@ std::vector<Outcome> reloadOutcomes(const GameState& state, const RuleConfig& co
   return out;
 }
 
+namespace {
+
+/// SplitMix64: a small, well mixed generator that needs nothing but a seed, so
+/// that a deal is a pure function of the seed and the sample index.
+std::uint64_t splitMix(std::uint64_t* x) {
+  std::uint64_t z = (*x += 0x9e3779b97f4a7c15ULL);
+  z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
+  z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
+  return z ^ (z >> 31);
+}
+
+/// A whole number in [0, n), for n far below 2^32.
+int below(std::uint64_t* x, int n) {
+  const std::uint64_t top = splitMix(x) >> 32;
+  return static_cast<int>((top * static_cast<std::uint64_t>(n)) >> 32);
+}
+
+}  // namespace
+
+std::vector<Outcome> sampledReloadOutcomes(const GameState& state, const RuleConfig& config,
+                                           int samples, std::uint64_t seed) {
+  std::vector<Outcome> out;
+  if (samples <= 0) return out;
+  const std::vector<Item>& pool = config.itemPool;
+  const int low = config.itemsPerLoad;
+  const int high = std::max<int>(config.itemsPerLoad, config.itemsPerLoadMax);
+  const int span = high - low + 1;
+  const int limit = std::min<int>(config.itemLimit, kMaxItemsPerSeat);
+
+  // Draw every sample's deal once. Each seat's draws are made in full whatever
+  // room it has, so a seat's k-th deal is the same items in every position;
+  // a full hand simply keeps fewer of them, as the game stops dealing at the
+  // limit.
+  std::vector<std::vector<std::vector<Item>>> deals(static_cast<std::size_t>(samples));
+  for (int k = 0; k < samples; ++k) {
+    std::uint64_t x =
+        seed ^ (std::uint64_t{0xd1b54a32d192ed03U} * static_cast<std::uint64_t>(k + 1));
+    const int count = low + k % span;
+    auto& perSeat = deals[static_cast<std::size_t>(k)];
+    perSeat.resize(static_cast<std::size_t>(state.playerCount));
+    if (pool.empty()) continue;
+    for (int seat = 0; seat < state.playerCount; ++seat) {
+      for (int d = 0; d < count; ++d) {
+        perSeat[static_cast<std::size_t>(seat)].push_back(
+            pool[static_cast<std::size_t>(below(&x, static_cast<int>(pool.size())))]);
+      }
+    }
+  }
+
+  const double share = 1.0 / static_cast<double>(samples);
+  for (const auto& entry : loadDistribution(config)) {
+    GameState loaded = state;
+    reloadInto(&loaded, std::get<0>(entry), std::get<1>(entry), config);
+    for (int k = 0; k < samples; ++k) {
+      Outcome branch;
+      branch.probability = std::get<2>(entry) * share;
+      branch.state = loaded;
+      for (int seat = 0; seat < loaded.playerCount; ++seat) {
+        PlayerState& player = branch.state.players[seat];
+        if (!player.alive()) continue;
+        for (Item item : deals[static_cast<std::size_t>(k)][static_cast<std::size_t>(seat)]) {
+          if (player.itemCount() >= limit) break;
+          player.hand.append(item);
+        }
+      }
+      out.push_back(branch);
+    }
+  }
+  return out;
+}
+
 }  // namespace rules
 }  // namespace bsr

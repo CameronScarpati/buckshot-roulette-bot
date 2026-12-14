@@ -463,16 +463,29 @@ Entries 7 and 11, which concern the scripted dealer's own rules, are also stated
 1. **The reload budget.** The search looks through a set number of reloads (`--reloads`,
    default 2) and scores a round still going past that by each seat's share of the charges left
    (`solver/Solver.cpp`, `boundaryValue`). An answer that reached that boundary is flagged as
-   truncated.
+   truncated. `--reloads auto` deepens instead: it searches through no reloads, then one, and
+   so on up to six, and stops at the first depth where no line reaches the boundary, or where
+   the best move is the one the depth before it chose. A depth that runs past the node limit is
+   dropped and the depth before it answers. The answer says which depth it came from and why it
+   stopped there. A best move that holds for one more reload can still change further out, so
+   this narrows the approximation rather than removing it.
 2. **One fixed spread of dealt items.** A reload deals each seat one fixed set of items, taken
    from the pool in order starting at the seat's own index, rather than a random draw
    (`engine/Rules.cpp`, `reloadOutcomes`). The game draws every item at random
    ([ItemManager.gd 229-236][im229]). Enumerating the deals would multiply the work by thousands
-   per reload, for a value conditioned on what happens a reload or more ahead.
+   per reload, for a value conditioned on what happens a reload or more ahead. `--deals N`
+   replaces this entry and the next one: each load past the tube is paired with N deals drawn
+   the way the game draws them, every type in the pool equally likely and the count spread
+   evenly over its range, and the answer averages over them (`engine/Rules.cpp`,
+   `sampledReloadOutcomes`). The deals come from a fixed seed and the sample's index, so every
+   position at one depth of the search meets the same N deals, and two moves are compared over
+   the same futures. The average over N deals is an estimate, so it carries sampling error, and
+   each deal multiplies the work past a reload.
 3. **One item count per reload.** Every reload deals the same number of items, the middle of the
    mode's range rounded up, so the 2 to 5 of Double or Nothing is modelled at 4
    (`RuleConfig::itemsDealtPerLoad`). The game draws the count for every load
    ([RoundManager.gd 154][rm154]). The model line at the head of every answer names the count.
+   Under `--deals N` the count is drawn with the deal, and the model line says so.
 4. **No inference from other seats' choices.** A choice does not infer a shell's type from what
    another seat chose to do, such as a dealer Inverter used only on a chamber it knows is blank
    (`solver/Solver.cpp`, `blindChoiceValue`). A player who makes that inference can do better

@@ -236,6 +236,11 @@ class Search {
     // The spread a reload deals the dealer's seat (rules::reloadOutcomes): the
     // pool in order from its seat index.
     const std::vector<Item>& pool = config.itemPool;
+    if (options.dealSamples > 0) {
+      // A random deal can hand the dealer anything in the pool.
+      reloadDealsDealerAdrenaline_ =
+          std::find(pool.begin(), pool.end(), Item::Adrenaline) != pool.end();
+    }
     for (int d = 0; d < config.itemsDealtPerLoad() && !pool.empty(); ++d) {
       if (pool[static_cast<std::size_t>(d + kDealerSeat) % pool.size()] == Item::Adrenaline) {
         reloadDealsDealerAdrenaline_ = true;
@@ -298,7 +303,14 @@ class Search {
 
     double worth = 0.0;
     if (reload) {
-      for (const Outcome& branch : rules::reloadOutcomes(state, config_, true)) {
+      const std::vector<Outcome> branches =
+          options_.dealSamples > 0
+              ? rules::sampledReloadOutcomes(
+                    state, config_, options_.dealSamples,
+                    options_.dealSeed ^ (std::uint64_t{0x9e3779b97f4a7c15U} *
+                                         static_cast<std::uint64_t>(reloadsLeft)))
+              : rules::reloadOutcomes(state, config_, true);
+      for (const Outcome& branch : branches) {
         worth += branch.probability * value(branch.state, reloadsLeft - 1);
       }
     } else if (options_.opponent == OpponentModel::Dealer && state.current != options_.seat) {
@@ -525,7 +537,17 @@ bool dealerSupported(const GameState& state, const RuleConfig& config, const Sol
 
 std::string describeAssumptions(const RuleConfig& config, const SolveOptions& options) {
   std::ostringstream out;
-  out << "Model: " << config.describe() << ". ";
+  std::string model = config.describe();
+  if (options.dealSamples > 0) {
+    // The count is drawn, not held at one value, when the deals are drawn.
+    const std::string held = ", modelled at ";
+    const std::size_t at = model.find(held);
+    if (at != std::string::npos) {
+      const std::size_t end = model.find(',', at + held.size());
+      model.replace(at, (end == std::string::npos ? model.size() : end) - at, ", drawn at random");
+    }
+  }
+  out << "Model: " << model << ". ";
   const bool scripted = options.opponent == OpponentModel::Dealer;
   if (scripted) {
     dealer::Brain brain = dealer::Brain::Endless;
@@ -547,11 +569,18 @@ std::string describeAssumptions(const RuleConfig& config, const SolveOptions& op
          "has looked at is unknown to you and known to them, and the value averages over how it "
          "could have fallen. Approximations: the search looks through "
       << options.reloadBudget << " reload" << (options.reloadBudget == 1 ? "" : "s")
-      << " and scores a round still going past that by each seat's share of the charges left; "
-         "a reload deals each seat one fixed set of items, taken from the pool in order, "
-         "rather than a random draw; every reload deals the same number of items, the one "
-         "named above; a choice does not infer a shell's type from what another seat chose to "
-         "do; ";
+      << " and scores a round still going past that by each seat's share of the charges left; ";
+  if (options.dealSamples > 0) {
+    out << "a reload deals items at random as the game does, with the count spread evenly over "
+           "its range, and the answer averages over "
+        << options.dealSamples << " such deal" << (options.dealSamples == 1 ? "" : "s")
+        << " for each load, so it carries sampling error; ";
+  } else {
+    out << "a reload deals each seat one fixed set of items, taken from the pool in order, "
+           "rather than a random draw; every reload deals the same number of items, the one "
+           "named above; ";
+  }
+  out << "a choice does not infer a shell's type from what another seat chose to do; ";
   // The dealer acts on every shell it has seen, so its memory has no limit.
   if (!scripted) {
     out << "at most " << options.opponentKnowledgeLimit
@@ -724,7 +753,8 @@ std::string knowledgeNote(const SolveResult& result, const RuleConfig& config,
 
 }  // namespace
 
-SolveResult solve(const Position& position, const RuleConfig& config, const SolveOptions& options) {
+static SolveResult solveAt(const Position& position, const RuleConfig& config,
+                           const SolveOptions& options) {
   const GameState& state = position.state;
   SolveResult result;
   result.assumptions = describeAssumptions(config, options);
@@ -915,6 +945,68 @@ SolveResult solve(const Position& position, const RuleConfig& config, const Solv
   }
   finish();
   return result;
+}
+
+namespace {
+
+/// Whether two answers recommend the same move. With nothing to rank, the
+/// scripted dealer to move, there is no move to disagree on.
+bool sameRecommendation(const SolveResult& a, const SolveResult& b) {
+  if (a.ranked.empty() || b.ranked.empty()) return a.ranked.empty() && b.ranked.empty();
+  return a.ranked.front().action == b.ranked.front().action;
+}
+
+}  // namespace
+
+SolveResult solve(const Position& position, const RuleConfig& config, const SolveOptions& options) {
+  if (!options.deepen) {
+    SolveResult result = solveAt(position, config, options);
+    result.reloadsSearched = options.reloadBudget;
+    return result;
+  }
+  SolveResult answer;
+  bool have = false;
+  long long nodes = 0;
+  std::string why;
+  for (int depth = 0; depth <= options.reloadBudget; ++depth) {
+    SolveOptions at = options;
+    at.deepen = false;
+    at.reloadBudget = depth;
+    SolveResult result = solveAt(position, config, at);
+    nodes += result.nodes;
+    if (result.refused) return result;
+    if (result.nodeLimitHit && have) {
+      why = " The search through " + std::to_string(depth) + " reload" + (depth == 1 ? "" : "s") +
+            " did not finish within the node limit, so this is the answer through " +
+            std::to_string(depth - 1) + ".";
+      break;
+    }
+    const bool agrees = have && sameRecommendation(answer, result);
+    answer = result;
+    answer.reloadsSearched = depth;
+    have = true;
+    if (result.nodeLimitHit) break;
+    if (!result.budgetReached) {
+      answer.settled = true;
+      why = " Every line ends within " + std::to_string(depth) + " reload" +
+            (depth == 1 ? "" : "s") + ", so the search went no deeper.";
+      break;
+    }
+    if (agrees) {
+      answer.settled = true;
+      why = " The best move through " + std::to_string(depth) + " reload" +
+            (depth == 1 ? "" : "s") + " is the one through " + std::to_string(depth - 1) +
+            ", so the search went no deeper.";
+      break;
+    }
+    if (depth == options.reloadBudget) {
+      why = " The search stopped at its most of " + std::to_string(depth) + " reload" +
+            (depth == 1 ? "" : "s") + " with the best move still changing.";
+    }
+  }
+  answer.nodes = nodes;
+  answer.assumptions += why;
+  return answer;
 }
 
 SolveResult solve(const GameState& state, const RuleConfig& config, const SolveOptions& options) {

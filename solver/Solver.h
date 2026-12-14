@@ -22,8 +22,27 @@ struct SolveOptions {
 
   /// How many reloads the search looks through before it stops recursing. Each
   /// extra reload multiplies the work, and two is enough to settle the ranking
-  /// in the positions this was tried on.
+  /// in the positions this was tried on. With `deepen` set it is the most the
+  /// search may look through.
   int reloadBudget = 2;
+
+  /// Look through no reloads, then one, then two, and so on up to
+  /// `reloadBudget`, and stop at the first depth whose search reaches the end
+  /// of every line, or whose best move is the one the depth before it chose.
+  /// A depth that runs past `nodeLimit` is thrown away and the depth before it
+  /// answers. Off by default, which searches `reloadBudget` reloads once.
+  bool deepen = false;
+
+  /// How a reload deals items. Zero deals each seat one fixed spread from the
+  /// pool (rules::reloadOutcomes). A positive number draws that many random
+  /// deals for every load, the way the game draws them, and averages over them
+  /// (rules::sampledReloadOutcomes). Each sample is another copy of the round
+  /// past the reload, so the work past a reload grows in proportion.
+  int dealSamples = 0;
+
+  /// Where the sampled deals come from. A reload at each depth of the search
+  /// gets its own deals, drawn from this seed and the depth.
+  std::uint64_t dealSeed = 0x6275636b73686f74ULL;
 
   /// Whether other seats may spend magnifying glasses and burner phones. Off by
   /// default: modelling knowledge that this seat cannot see would let the search
@@ -109,6 +128,13 @@ struct SolveResult {
   /// Set when any value was not searched to the end of the round: the reload
   /// budget, the node limit, or a position with no move to make.
   bool truncated = false;
+  /// The reloads the answer looked through. Under `deepen` this is the depth
+  /// that answered, which can be below the budget.
+  int reloadsSearched = 0;
+  /// Under `deepen`: the answer reached the end of every line, or its best
+  /// move matched the depth before it. Unset when the budget or the node limit
+  /// stopped the deepening first.
+  bool settled = false;
   /// Shells another seat has looked at and the advised seat has not. The value
   /// is the average over the ways those shells could have fallen, weighted by
   /// what the advised seat can work out about them.

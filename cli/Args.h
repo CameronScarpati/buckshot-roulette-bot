@@ -118,5 +118,35 @@ inline bool nextNumber(int argc, char** argv, int* index, const std::string& fla
   return true;
 }
 
+/// The value of --reloads: a number from 0 to 6, or auto, which deepens one
+/// reload at a time up to 6 and stops once the best move holds.
+inline bool nextReloads(int argc, char** argv, int* index, const std::string& flag, int* budget,
+                        bool* deepen) {
+  std::string text;
+  if (!nextValue(argc, argv, index, flag, &text)) return false;
+  if (text == "auto") {
+    *budget = 6;
+    *deepen = true;
+    return true;
+  }
+  long value = 0;
+  if (!parseWholeNumber(text, 0L, 6L, &value)) {
+    std::cerr << flag << " takes a number between 0 and 6, or auto, not " << text << "\n";
+    return false;
+  }
+  *budget = static_cast<int>(value);
+  *deepen = false;
+  return true;
+}
+
+/// The value of --deals: 0 for the one fixed spread, or how many random deals
+/// to average over at every load, 1 to 64.
+inline bool nextDeals(int argc, char** argv, int* index, const std::string& flag, int* samples) {
+  long value = 0;
+  if (!nextNumber(argc, argv, index, flag, 0L, 64L, &value)) return false;
+  *samples = static_cast<int>(value);
+  return true;
+}
+
 }  // namespace cli
 }  // namespace bsr

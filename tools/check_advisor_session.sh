@@ -288,7 +288,7 @@ answer "a node limit stops the search and says so" \
   "stopped at the node limit; values may be wrong"
 answer "the JSON answer reports the node limit" \
   "p1=1/1[mg,beer] p2=1/1[beer] tube=2L2B turn=p1" "$PLAIN --node-limit 1 --json" \
-  '"truncated": true, "budgetReached": false, "nodeLimitHit": true}'
+  '"truncated": true, "budgetReached": false, "nodeLimitHit": true, '
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures session(s) printed something else" >&2
