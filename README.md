@@ -573,9 +573,10 @@ next to them.
 Both batches stop at the load in the tube. Reloads still happen while the round is played,
 which is why the chair shows up at all; what the budget of zero says is that the solver does
 not search past one, and values a position it reaches by charges in hand. Raising the budget
-to one is the same measurement against a stronger solver and costs far more: on one machine
-the first three rounds of that batch took more than twenty minutes and at least 6.5 GB of
-memory. The cost comes from the
+to one is the same measurement against a stronger solver and costs far more: on one machine,
+beside other jobs, the first three rounds of that batch took about thirty-eight minutes and at
+least 6.5 GB of memory, and 18 of the solver's 29 searches in them stopped at the node limit.
+The cost comes from the
 items, because a solved reload deals every seat a fresh handful and each item is another move
 at every turn that does not end one. On the position at the top of Asking about a position,
 looking through one reload, the search examines 76,253 states when a reload deals 2 items a
