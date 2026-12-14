@@ -85,13 +85,13 @@ tube: 2 live, 3 blank
   p2  4/4 charges  items: Beer, Handcuffs
 
 Advising seat p1, to move: p1
-  * shoot p2                          0.5893
-    use Magnifying Glass              0.5068   (-0.0825)
-    use Hand Saw                      0.4889   (-0.1004)
-    shoot self                        0.4015   (-0.1878)
+  * shoot p2                          0.5904
+    use Magnifying Glass              0.5074   (-0.0831)
+    use Hand Saw                      0.4904   (-0.1001)
+    shoot self                        0.4017   (-0.1887)
   Note: the search hit its reload budget in some lines, so those were valued by charges in hand.
-  Model: double or nothing, 4 charges, 2 to 5 items dealt per load, modelled at 4, after a reload seat 1 acts first, a sawed barrel survives a reload, a reload clears handcuffs. The other seat plays to minimise your chance of surviving the round, spending no magnifying glasses or burner phones, so it is modelled slightly weaker than a player who tracks shells. The answer is given from what the advised seat has seen: a shell only somebody else has looked at is unknown to you and known to them, and the value averages over how it could have fallen. Approximations: the search looks through 1 reload and scores a round still going past that by each seat's share of the charges left; a reload deals each seat one fixed set of items, taken from the pool in order, rather than a random draw; every reload deals the same number of items, the one named above; a choice does not infer a shell's type from what another seat chose to do; at most 4 shells that only another seat has looked at are averaged over, and past that they are treated as seen by nobody; and a seat that has not seen a shell picks evenly between moves it cannot tell apart, ranking them as though no other seat had seen that shell either. Where the game's scene data has not been extracted, such as the story loads and the item pool, the rules follow the assumptions listed in docs/RULES.md. Values are the probability of being the last player standing in this round.
-  1544973 states examined.
+  Model: double or nothing, 4 charges, 2 to 5 items dealt per load, modelled at 4, after a reload seat 1 acts first, a sawed barrel survives a reload, a reload clears handcuffs. The other seat plays to minimise your chance of surviving the round, spending no magnifying glasses or burner phones, so it is modelled slightly weaker than a player who tracks shells. The answer is given from what the advised seat has seen: a shell only somebody else has looked at is unknown to you and known to them, and the value averages over how it could have fallen. Approximations: the search looks through 1 reload and scores a round still going past that by each seat's share of the charges left; a reload deals each seat one fixed set of items, taken from the pool in order and passing over any type the seat is at its cap for, rather than a random draw; every reload deals the same number of items, the one named above; a choice does not infer a shell's type from what another seat chose to do; at most 4 shells that only another seat has looked at are averaged over, and past that they are treated as seen by nobody; and a seat that has not seen a shell picks evenly between moves it cannot tell apart, ranking them as though no other seat had seen that shell either. Where these rules differ from the game's, such as the loads of a story stage, docs/RULES.md lists the difference. Values are the probability of being the last player standing in this round.
+  1811191 states examined.
 ```
 
 ### The notation
@@ -112,34 +112,37 @@ p1=3/4[saw,beer] p2=2/4[mg] tube=2L3B turn=p1 cuffed=p2 sawed inverted known=p1:
 | `inverted` | an inverter flipped a chamber nobody has seen |
 | `known=p1:0L,2B` | seat 1 has seen the chamber (live) and shell 3 (blank) |
 | `dir=ccw` | turn order runs the other way after a remote |
+| `load=3` | the tube holds the third load of the round; `load=5:2L3B:4` is the fifth or a later one, with the fifth load's shells and item count |
+| `tally=p1:cig-1,adr+1` | seat 1's count of each type, which its cap is tested against, differs from what it holds by that much after a steal |
 
 Item tokens: `mg`, `beer`, `cig`, `cuff`, `saw`, `phone`, `adr`, `inv`, `med`, `jam`, `rem`.
 
 ### Changing a rule
 
-Some of this game's numbers sit in its scene files rather than its scripts, and those have not
-been extracted, so for them the engine had to pick a value and say so: the story stages' loads
-and the item pool are the main ones, and [docs/RULES.md](docs/RULES.md) lists each. The rules
-the scripts do settle are still worth being able to change, because seeing what a rule is worth
+Some of this game's numbers sit in its scene data rather than its scripts.
+[docs/RULES.md](docs/RULES.md#scene-data-and-known-differences) states each one in words with
+the script line that reads it, and names the two this engine does not follow: the fixed loads of
+the story stages, and the table that the first round after a double keeps. The rules the game
+does settle are still worth being able to change, because seeing what a rule is worth
 is the point. Eight rules are options on both binaries, which means a rule can be settled by
 playing a round and then checking the answer rather than by argument.
 
 ```sh
-./build/advisor --position "p1=4/4[mg] p2=4/4 tube=2L3B turn=p1"
-./build/advisor --position "p1=4/4[mg] p2=4/4 tube=2L3B turn=p1" --reload-turn keep
+./build/advisor --position "p1=4/4[mg] p2=4/4 tube=2L3B turn=p1" --reloads 1
+./build/advisor --position "p1=4/4[mg] p2=4/4 tube=2L3B turn=p1" --reloads 1 --reload-turn keep
 ```
 
 | Who acts first after a mid-round reload | Best move | Its value |
 |---|---|---|
-| Seat 1, the default | shoot p2 | 0.8258 |
-| Whoever was to move | shoot p2 | 0.5382 |
+| Seat 1, the default | shoot p2 | 0.6653 |
+| Whoever was to move | use Magnifying Glass | 0.5400 |
 
-Each of these looks through the default two reloads and took about two minutes and a little
-over 2 GB of memory on one machine.
+Each of these looks through one reload. At the default two, both stop at the search's node
+limit and say that their values may be wrong.
 
 This is also the setting the results table further down calls the chair. The default is the
 rule the game uses, and playing the same hundred rounds under the other value takes seat 1
-from 75 of 100 to 53 of 100, which is the clearest measure of how much rests on it.
+from 78 of 100 to 58 of 100, which is the clearest measure of how much rests on it.
 
 ```sh
 ./build/play --selfplay 100 --seed 1 --charges 2 --reloads 0
@@ -171,7 +174,7 @@ Advising seat p1, to move: p1
   * shoot p2                          0.7032
     use Magnifying Glass              0.6934   (-0.0098)
     use Hand Saw                      0.6592   (-0.0439)
-    shoot self                        0.6465   (-0.0566)
+    shoot self                        0.6471   (-0.0561)
 
 tube: 2 live, 2 blank
 > p1  4/4 charges  items: Hand Saw  knows: shell 1 is blank
@@ -210,10 +213,10 @@ Advising seat p1, to move: p1
   * shoot p2                          0.6458
     use Magnifying Glass              0.5887   (-0.0571)
     use Hand Saw                      0.5485   (-0.0973)
-    shoot self                        0.4795   (-0.1663)
+    shoot self                        0.4788   (-0.1670)
   Note: the search hit its reload budget in some lines, so those were valued by charges in hand.
   Model: double or nothing, 4 charges, [...] The other seat is the dealer, and it plays the game's own dealer script with its endless rules: [...]
-  225831 states examined.
+  333585 states examined.
 ```
 
 This is the position at the top of Asking about a position, and the values differ from the
@@ -251,9 +254,9 @@ Magnifying Glass showed it that you have not seen. The board you see shows the s
 seen and none that the solver has looked at.
 
 This command keeps the default budget of two reloads, and at four charges a search that deep
-is large. On one machine the solver's first move in this round took about four minutes and
-4.5 GB of memory, and its search stopped at the node limit, which the move says. With
-`--reloads 1` the same move took about eight seconds and 0.3 GB.
+is large. On one machine the solver's first move in this round took about two minutes and
+6.4 GB of memory, and its search stopped at the node limit, which the move says. With
+`--reloads 1` the same move took about ten seconds and 0.6 GB.
 
 ### Looking further ahead
 
@@ -287,42 +290,47 @@ session.
 
 Seat 2 is now the scripted dealer. Each of its moves is drawn from its rules with the seeded
 generator, and you are told what it does but not what it learns: the board you see leaves out
-the shells it has looked at, as the game does. A turn you lose to its handcuffs is reported
-when it is lost.
+the shells it has looked at, as the game does. Handcuffs it puts on you are reported when it
+uses them, and the turn you lose to them is reported when it is lost.
 
 ```
 tube: 2 live, 2 blank
-> p1  2/2 charges  items: Handcuffs, Burner Phone, Cigarettes
-  p2  2/2 charges  items: Adrenaline, Expired Medicine, Cigarettes
+> p1  2/2 charges  items: Handcuffs, Adrenaline, Adrenaline
+  p2  2/2 charges  items: Adrenaline, Expired Medicine, Burner Phone
 
 Your move:
   1) shoot self
   2) shoot p2
-  3) use Cigarettes
-  4) use Handcuffs on p2
-  5) use Burner Phone
+  3) use Handcuffs on p2
+  4) use Adrenaline
+  5) steal Burner Phone from p2 and use it
+  6) steal Expired Medicine from p2 and use it
 > 2
 p1 shoots the dealer.
   The shell was LIVE.
 
 tube: 1 live, 2 blank
-  p1  2/2 charges  items: Handcuffs, Burner Phone, Cigarettes
-> p2  1/2 charges  items: Adrenaline, Expired Medicine, Cigarettes
-The dealer uses its Cigarettes.
-  The dealer is now on 2/2 charges.
+  p1  2/2 charges  items: Handcuffs, Adrenaline, Adrenaline
+> p2  1/2 charges  items: Adrenaline, Expired Medicine, Burner Phone
+The dealer uses its Burner Phone.
+  It listens to the type of one shell past the chamber.
 The dealer uses Adrenaline to take p1's Handcuffs, and uses it.
   p1 is handcuffed and will lose the next turn.
 The dealer shoots itself.
   The shell was LIVE.
-p1 is handcuffed and loses this turn.
+
+tube: 0 live, 2 blank
+  p1  2/2 charges  items: Adrenaline, Adrenaline
+  p2  0/2 charges  out  items: Expired Medicine
+p1 wins the round.
 ```
 
 `--mode story1`, `story2` or `story3` plays a story stage instead, with that stage's charges.
 `story3` is shown as five charges, four normal ones and a last, faded one. A hit on a seat with
 a normal charge left never takes it past the faded one, even from a sawed barrel, and a seat on
-the faded charge cannot heal and is out at its next hit. The game takes a story stage's loads
-from fixed data for each round, which is not in the decompiled scripts, so here a story stage
-draws its loads at random from the solver's distribution instead.
+the faded charge cannot heal and is out at its next hit. The game plays a story stage's loads
+in a fixed order, which this engine does not follow, so here a story stage draws its loads at
+random from the solver's distribution instead.
 
 ### Watching the solver play the dealer
 
@@ -347,12 +355,12 @@ be followed as it plays.
 
 ```
 tube: 2 live, 2 blank
-> p1  2/2 charges  items: Handcuffs, Burner Phone, Cigarettes
-  p2  2/2 charges  items: Adrenaline, Expired Medicine, Cigarettes
+> p1  2/2 charges  items: Handcuffs, Adrenaline, Adrenaline
+  p2  2/2 charges  items: Adrenaline, Expired Medicine, Burner Phone
 p1 (solver) weighs, by its estimated chance of surviving the round:
-  * use Handcuffs on p2                         0.7153
-    use Burner Phone                            0.7130
-    use Cigarettes                              0.6667   (only spends the item)
+  * use Handcuffs on p2                         0.7917
+    use Adrenaline                              0.7917   (only spends the item)
+    steal Burner Phone from p2 and use it       0.7778
   Note: some lines hit the reload budget and were valued by each seat's share of
         the charges in hand. Every weighing marked estimated holds values like
         these.
@@ -360,133 +368,38 @@ p1 uses its Handcuffs.
   The dealer is handcuffed and will lose the next turn.
 
 tube: 2 live, 2 blank
-> p1  2/2 charges  items: Burner Phone, Cigarettes
-  p2  2/2 charges  cuffed  items: Adrenaline, Expired Medicine, Cigarettes
+> p1  2/2 charges  items: Adrenaline, Adrenaline
+  p2  2/2 charges  cuffed  items: Adrenaline, Expired Medicine, Burner Phone
 p1 (solver) weighs, by its estimated chance of surviving the round:
-  * shoot p2                                    0.7153
-    use Burner Phone                            0.7130
-    shoot self                                  0.6944
+  * shoot p2                                    0.7917
+    use Adrenaline                              0.7917   (only spends the item)
+    steal Burner Phone from p2 and use it       0.7778
 p1 shoots the dealer.
   The shell was blank.
 The dealer is handcuffed and loses this turn.
 
 tube: 2 live, 1 blank
-> p1  2/2 charges  items: Burner Phone, Cigarettes
-  p2  2/2 charges  lost a turn  items: Adrenaline, Expired Medicine, Cigarettes
+> p1  2/2 charges  items: Adrenaline, Adrenaline
+  p2  2/2 charges  lost a turn  items: Adrenaline, Expired Medicine, Burner Phone
 p1 (solver) weighs, by its estimated chance of surviving the round:
-  * shoot p2                                    0.5833
-  * use Burner Phone                            0.5833
-    use Cigarettes                              0.5000   (only spends the item)
+  * shoot p2                                    0.6667
+  * steal Burner Phone from p2 and use it       0.6667
+    use Adrenaline                              0.6667   (only spends the item)
   2 moves tie at the top, and p1 plays the first one listed.
 p1 shoots the dealer.
   The shell was LIVE.
 
 tube: 1 live, 1 blank
-  p1  2/2 charges  items: Burner Phone, Cigarettes
-> p2  1/2 charges  items: Adrenaline, Expired Medicine, Cigarettes
-The dealer uses its Cigarettes.
-  The dealer is now on 2/2 charges.
-  Why: It is below its full charges.
-The dealer shoots p1.
+  p1  2/2 charges  items: Adrenaline, Adrenaline
+> p2  1/2 charges  items: Adrenaline, Expired Medicine, Burner Phone
+The dealer shoots itself.
   The shell was LIVE.
   Why: With no target and as many live as blank shells, a fair coin chose to
-       shoot p1.
+       shoot itself.
 
 tube: 0 live, 1 blank
-> p1  1/2 charges  items: Burner Phone, Cigarettes
-  p2  2/2 charges  items: Adrenaline, Expired Medicine
-p1 (solver) weighs, by its estimated chance of surviving the round:
-  * use Cigarettes                              0.5000
-    use Burner Phone                            0.5000   (only spends the item)
-    shoot self                                  0.3333
-p1 uses its Cigarettes.
-  p1 is now on 2/2 charges.
-
-tube: 0 live, 1 blank
-> p1  2/2 charges  items: Burner Phone
-  p2  2/2 charges  items: Adrenaline, Expired Medicine
-p1 (solver) weighs, by its estimated chance of surviving the round:
-  * shoot self                                  0.5000
-  * shoot p2                                    0.5000
-    use Burner Phone                            0.5000   (only spends the item)
-  2 moves tie at the top, and p1 plays the first one listed.
-p1 shoots itself.
-  The shell was blank.
-
-The gun is loaded with 2 live and 2 blank.
-New items are dealt, and p1 moves first.
-
-tube: 2 live, 2 blank
-> p1  2/2 charges  items: Burner Phone, Cigarettes, Beer, Hand Saw, Adrenaline, Handcuffs
-  p2  2/2 charges  items: Adrenaline, Expired Medicine #1, Burner Phone #1, Expired Medicine #2, Inverter, Hand Saw, Burner Phone #2
-p1 (solver) weighs, by its estimated chance of surviving the round:
-  * use Beer                                    1.0000
-  * use Handcuffs on p2                         1.0000
-  * use Hand Saw                                1.0000
-  5 moves tie at the top (3 shown), and p1 plays the first one listed.
-p1 uses its Beer.
-  The shell it racked out was LIVE.
-
-tube: 1 live, 2 blank
-> p1  2/2 charges  items: Burner Phone, Cigarettes, Hand Saw, Adrenaline, Handcuffs
-  p2  2/2 charges  items: Adrenaline, Expired Medicine #1, Burner Phone #1, Expired Medicine #2, Inverter, Hand Saw, Burner Phone #2
-p1 (solver) weighs, by its estimated chance of surviving the round:
-  * use Handcuffs on p2                         1.0000
-  * use Hand Saw                                1.0000
-  * use Burner Phone                            1.0000
-  4 moves tie at the top (3 shown), and p1 plays the first one listed.
-p1 uses its Handcuffs.
-  The dealer is handcuffed and will lose the next turn.
-
-tube: 1 live, 2 blank
-> p1  2/2 charges  items: Burner Phone, Cigarettes, Hand Saw, Adrenaline
-  p2  2/2 charges  cuffed  items: Adrenaline, Expired Medicine #1, Burner Phone #1, Expired Medicine #2, Inverter, Hand Saw, Burner Phone #2
-p1 (solver) weighs, by its estimated chance of surviving the round:
-  * shoot self                                  1.0000
-  * shoot p2                                    1.0000
-  * use Hand Saw                                1.0000
-  5 moves tie at the top (3 shown), and p1 plays the first one listed.
-p1 shoots itself.
-  The shell was blank.
-  A blank at itself lets p1 move again.
-
-tube: 1 live, 1 blank
-> p1  2/2 charges  items: Burner Phone, Cigarettes, Hand Saw, Adrenaline
-  p2  2/2 charges  cuffed  items: Adrenaline, Expired Medicine #1, Burner Phone #1, Expired Medicine #2, Inverter, Hand Saw, Burner Phone #2
-p1 (solver) weighs, by its estimated chance of surviving the round:
-  * shoot self                                  1.0000
-  * shoot p2                                    1.0000
-  * use Hand Saw                                1.0000
-  9 moves tie at the top (3 shown), and p1 plays the first one listed.
-p1 shoots itself.
-  The shell was blank.
-  A blank at itself lets p1 move again.
-
-tube: 1 live, 0 blank
-> p1  2/2 charges  items: Burner Phone, Cigarettes, Hand Saw, Adrenaline
-  p2  2/2 charges  cuffed  items: Adrenaline, Expired Medicine #1, Burner Phone #1, Expired Medicine #2, Inverter, Hand Saw, Burner Phone #2
-p1 (solver) weighs, by its estimated chance of surviving the round:
-  * use Hand Saw                                1.0000
-  * steal Hand Saw from p2 and use it           1.0000
-  * steal Burner Phone #1 from p2 and use it    1.0000
-  6 moves tie at the top (3 shown), and p1 plays the first one listed.
-p1 uses its Hand Saw.
-  The barrel is sawed: a live shell on the next shot deals two charges.
-
-tube: 1 live, 0 blank, barrel sawed
-> p1  2/2 charges  items: Burner Phone, Cigarettes, Adrenaline
-  p2  2/2 charges  cuffed  items: Adrenaline, Expired Medicine #1, Burner Phone #1, Expired Medicine #2, Inverter, Hand Saw, Burner Phone #2
-p1 (solver) weighs, by its estimated chance of surviving the round:
-  * shoot p2                                    1.0000
-  * steal Burner Phone #1 from p2 and use it    1.0000
-  * steal Burner Phone #2 from p2 and use it    1.0000
-  5 moves tie at the top (3 shown), and p1 plays the first one listed.
-p1 shoots the dealer.
-  The shell was LIVE.
-
-tube: 0 live, 0 blank
-  p1  2/2 charges  items: Burner Phone, Cigarettes, Adrenaline
-  p2  0/2 charges  out  items: Adrenaline, Expired Medicine #1, Burner Phone #1, Expired Medicine #2, Inverter, Hand Saw, Burner Phone #2
+  p1  2/2 charges  items: Adrenaline, Adrenaline
+  p2  0/2 charges  out  items: Adrenaline, Expired Medicine, Burner Phone
 p1 wins the round.
 ```
 
@@ -507,7 +420,8 @@ In Double or Nothing every game, against the dealer or the solver, whether you p
 it or run it as a batch, draws the counts for each load the way the game's script does: 2 to 8
 shells with the live count half the total, rounded down and at least 1, and 2 to 5 items a seat
 unless `--items-per-load` is given. So live shells never outnumber blanks when a load is dealt.
-A story stage draws its loads from the solver's general distribution instead, a total of 2 to
+From the sixth load of a round on, every load repeats the fifth, and a seat is dealt each type
+only below that type's cap, as the game does. A story stage draws its loads from the solver's general distribution instead, a total of 2 to
 8 and a live count anywhere from 1 to one less than the total, which includes loads the stage
 never deals, so a rate from a story stage batch is not measured on the game's own loads. The
 search itself looks past a reload through the same loads, the script's seven in Double or
@@ -577,8 +491,8 @@ prints all of this.
   search sees are partly this engine's: in Double or Nothing they are the seven loads the
   game's script draws, one time in seven each, but every seat is dealt one fixed set of four
   items, fewer when its hand is nearly full, where the game draws 2 to 5 at random, and in a
-  story stage the loads are the engine's own distribution, because the game keeps those in
-  scene data that has not been extracted. A game played against the dealer draws a Double or
+  story stage the loads are the engine's own distribution, where the game plays a fixed order
+  that this engine does not follow. A game played against the dealer draws a Double or
   Nothing load's counts the way the game's script does, but a story stage's loads at random
   rather than from the stage's fixed data, so a story stage played or batched here can meet
   loads the game never deals. [docs/RULES.md](docs/RULES.md#the-scripted-dealer) lists each
@@ -587,30 +501,30 @@ prints all of this.
   the end of the budget a position is valued by charges in hand. `--reloads auto` moves the
   cutoff as far out as the move needs: see [Looking further ahead](#looking-further-ahead).
 - **The item deal at a reload is one fixed spread, not a distribution.** Inside the search,
-  each living seat takes items from the pool in turn, starting at its own seat index, adds them
-  after what it already holds, and stops at the per-load count or the item limit, rather than
-  drawing at random. Enumerating every possible deal would multiply the state space by
+  each living seat takes items from the pool in turn, starting at its own seat index and
+  passing over any type it is at its cap for, adds them after what it already holds, and stops
+  at the per-load count or the item limit, rather than drawing at random. Enumerating every possible deal would multiply the state space by
   thousands, and [docs/RULES.md](docs/RULES.md) records this as an approximation, along with
   the item count, which a live game redraws at every load and the search takes at the middle
   of its range, rounded up: Double or Nothing deals 2 to 5, and the search deals 4. `--deals N`
   draws the deals at random instead: see [Looking further ahead](#looking-further-ahead).
-- **Some rules are still assumptions.** The game keeps the story stages' loads, the item pool
-  and a few more numbers in scene files that have not been extracted, so the engine follows a
-  stated assumption for each, and every answer says so.
-  [docs/RULES.md](docs/RULES.md) marks every rule as verified, sourced or assumed, and names
-  the field that changes each.
+- **Two known differences from the game.** The game plays each story stage's loads in a fixed
+  order, and keeps the table into the first round after a double; this engine does neither.
+  Every answer points to [docs/RULES.md](docs/RULES.md), which marks every rule as verified,
+  sourced, assumed or a known difference, and names the field that changes each.
 
 ## Results
 
-Two seeded batches, each a hundred rounds at two charges a seat. On one machine the first took
-about five minutes and 1.1 GB of memory, and the second about three and a half minutes and
-1.1 GB. Every number below comes from the command above it, measured on Linux against libstdc++
-with a Release build from GCC 13.3.0 and again from Clang 18.1.3, which gave the same counts.
-The seed fixes the shells, so the same build prints the same count every time. The seed drives
-`std::mt19937` through the standard library's distributions, and their algorithms differ
-between standard libraries, so a build against libc++ or the MSVC library can deal different
-shells and items from the same seed and print a different count. On the same standard library,
-a different compiler can still move a count by a few rounds: when two moves are worth the same,
+Two seeded batches, each a hundred rounds at two charges a seat. On one machine, run beside
+other batches, the first took about six minutes and the second about five. Every number below
+comes from the command above it, measured on Windows with a Release build from MSVC 19.44. The
+version of the engine before the item caps gave the same counts there as on Linux, against
+libstdc++, with Release builds from GCC 13.3.0 and Clang 18.1.3. The seed fixes the shells, so
+the same build prints the same count every time. The seed drives `std::mt19937`, whose output
+the C++ standard fixes, through the engine's own draws rather than the standard library's
+distributions (`engine/Table.cpp`, `uniformFrom`), so every standard library deals the same
+shells and items from the same seed. A different compiler can still move a count by a few
+rounds: when two moves are worth the same,
 rounding in the last digits can decide which is ranked first, and the batch plays whichever
 comes first. For that reason CI does not pin these counts. `tools/check_play.sh` checks that a
 seed replays byte for byte and that a shorter self-play batch (ten rounds, seed 3, a reload
@@ -623,14 +537,14 @@ budget of zero) does not fall below 7 wins in 10 for seat 1.
 
 | Batch | Seat 1 survives |
 |---|---|
-| The solver against itself | 75 of 100 rounds |
+| The solver against itself | 78 of 100 rounds |
 | The solver against the heuristic in `cli/play.cpp` | 86 of 100 rounds |
 
 Read those two rows together, because neither means much alone.
 
 The first row is not a measure of strength. Both seats play the same way, so what it
 measures is the chair. Every round opens with a reload, so the rule that seat 1 acts first
-after a reload also decides who makes the first move of the round, and the 25 points over an
+after a reload also decides who makes the first move of the round, and the 28 points over an
 even split are the two together. The same batch can be rerun with the reload rule changed:
 
 ```sh
@@ -639,18 +553,18 @@ even split are the two together. The same batch can be rerun with the reload rul
 ```
 
 With `keep`, a reload leaves the turn where it was, so seat 1 still makes the first move of the
-round and nothing more, and seat 1 survives 53 of 100. The reload rule is therefore worth about
-22 of the 25 points and the first move of the round the other 3. With `dealer`, seat 2 acts
-first at every load, including the first, and seat 1 survives 23 of 100, roughly the default
-reflected. (Same builds as above. On one machine the `keep` batch took about nine and a half
-minutes and 2 GB of memory, and the `dealer` batch about five minutes and 1.5 GB. A hundred
-rounds is a small sample, so read these as rough sizes.) The rule is the game's, not a guess,
+round and nothing more, and seat 1 survives 58 of 100. The reload rule is therefore worth about
+20 of the 28 points and the first move of the round the other 8. With `dealer`, seat 2 acts
+first at every load, including the first, and seat 1 survives 20 of 100, roughly the default
+reflected. (Same build as above. On one machine, beside other batches, the `keep` batch took
+about seven and a half minutes and the `dealer` batch about four and a half. A hundred rounds
+is a small sample, so read these as rough sizes.) The rule is the game's, not a guess,
 and it is still a setting, which is the only way to see what it is worth.
 [docs/RULES.md](docs/RULES.md) names the field that changes it.
 
 The second row is the one about strength, and the claim it supports is the difference
 between the rows, not the 86. Swapping a copy of the solver for a heuristic opponent is
-worth about eleven points to the seat facing it. The heuristic is written out in
+worth about eight points to the seat facing it. The heuristic is written out in
 `cli/play.cpp`: it knows the odds and the obvious tactics and searches nothing, so it is a
 floor rather than a serious opponent. A hundred rounds is a small sample, and both numbers
 move with the charges, the reload budget and the seed, which is why all three are printed
@@ -660,12 +574,12 @@ Both batches stop at the load in the tube. Reloads still happen while the round 
 which is why the chair shows up at all; what the budget of zero says is that the solver does
 not search past one, and values a position it reaches by charges in hand. Raising the budget
 to one is the same measurement against a stronger solver and costs far more: on one machine
-the first three rounds of that batch took about thirteen minutes and up to 4.5 GB of memory,
-and one of the solver's 17 searches in them stopped at the node limit. The cost comes from the
+the first three rounds of that batch took more than twenty minutes and at least 6.5 GB of
+memory. The cost comes from the
 items, because a solved reload deals every seat a fresh handful and each item is another move
 at every turn that does not end one. On the position at the top of Asking about a position,
 looking through one reload, the search examines 76,253 states when a reload deals 2 items a
-seat, 263,550 at 3 and 1,544,973 at 4, the count it deals in Double or Nothing.
+seat, 380,991 at 3 and 1,811,191 at 4, the count it deals in Double or Nothing.
 
 ## Testing
 

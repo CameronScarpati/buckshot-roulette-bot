@@ -47,12 +47,13 @@ constexpr int kRankReloads = 0;
 constexpr long long kRankNodeLimit = 2000000;
 
 /// A written position is searched through at most one reload and stops after
-/// this many new positions. Under Node the heaviest positions tried (eight
-/// shells, four to eight items a seat, one reload) reached the limit in at
-/// most 7.4 seconds with a 207 MB heap, and the README position finishes
-/// within it, at 1,544,973 positions.
+/// this many new positions. Under Node, at a limit of 1,600,000, the heaviest
+/// positions tried (eight shells, four to eight items a seat, one reload)
+/// reached the limit in at most 7.4 seconds with a 207 MB heap. The limit is
+/// 2,000,000 so that the README position, which needs 1,811,191 positions
+/// under the item caps, finishes within it.
 constexpr int kAdviseMaxReloads = 1;
-constexpr long long kAdviseNodeLimit = 1600000;
+constexpr long long kAdviseNodeLimit = 2000000;
 
 /// Answers kept for positions asked about again, as when the page replays a
 /// round after a change of mode. A full cache is emptied.

@@ -60,9 +60,9 @@ RuleConfig RuleConfig::storyRound(int round) {
   config.charges = round <= 1 ? 2 : (round == 2 ? 4 : 5);
   config.healFloor = round >= 3 ? 2 : 1;
   config.itemPool = round <= 1 ? std::vector<Item>{} : basePool();
-  // Stage 1 deals nothing, stage 2 deals two per load and stage 3 deals four.
-  // The story charges, loads and deals are assumed until the stage data is
-  // extracted (docs/RULES.md, Assumptions pending extraction).
+  // Stage 1 deals nothing, stage 2 deals two per load and stage 3 deals four,
+  // as the stage data sets. The stages' fixed loads are not followed here
+  // (docs/RULES.md, Scene data and known differences, entry 2).
   config.itemsPerLoad = round <= 1 ? 0 : (round == 2 ? 2 : 4);
   config.itemsPerLoadMax = config.itemsPerLoad;
   // Story mode deals at most two Cigarettes to a seat and eight of each other

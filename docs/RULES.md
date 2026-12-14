@@ -587,8 +587,8 @@ Entries 7 and 11, which concern the scripted dealer's own rules, are also stated
 **What the item count costs.** On the position
 `p1=2/4[saw,mg] p2=4/4[beer,cuff] tube=2L3B turn=p1` in Double or Nothing, against the
 minimising opponent and looking through one reload, the search meets 76,253 positions for the
-first time when a load deals 2 items a seat, 263,550 at 3, 1,544,973 at 4, which is the count
-the solver uses, and 2,515,762 at 5. A position counts once however many lines reach it, and a
+first time when a load deals 2 items a seat, 380,991 at 3, 1,811,191 at 4, which is the count
+the solver uses, and 3,262,485 at 5. A position counts once however many lines reach it, and a
 dealer pass counts separately from the position it starts from. None of these runs reached the
 node limit. Each extra item is another move at every turn that does not end one, so the cost
 grows faster than the count, and that is why the solver takes one count rather than a

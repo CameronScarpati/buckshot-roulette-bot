@@ -163,6 +163,15 @@ def gap_of(st: State, seat: int, it: int) -> int:
     return 0
 
 
+def spent_gaps(st: State) -> State:
+    """The counts only steer deals at a reload, so once the reload budget is
+    spent they cannot change a value and are dropped, as the engine's
+    canonical form drops them."""
+    if st.gaps and st.budget <= 0:
+        return st._replace(gaps=())
+    return st
+
+
 def bump_gap(st: State, seat: int, it: int, by: int) -> State:
     rest = [(s, i, g) for s, i, g in st.gaps if not (s == seat and i == it)]
     g = gap_of(st, seat, it) + by
@@ -573,6 +582,7 @@ class Solver:
         # memoised like any other.
         if not self.dealer:
             st = canonical(st)
+        st = spent_gaps(st)
         v = self.memo.get(st)
         if v is not None:
             return v
@@ -837,6 +847,7 @@ class Solver:
 
     def dealer_value(self, st: State, mem: Memory) -> float:
         """Value of the rest of a Dealer turn from the start of a pass."""
+        st = spent_gaps(st)
         key = (st, mem)
         v = self.dealer_memo.get(key)
         if v is not None:

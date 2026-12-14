@@ -595,8 +595,11 @@ std::string describeAssumptions(const RuleConfig& config, const SolveOptions& op
         << options.dealSamples << " such deal" << (options.dealSamples == 1 ? "" : "s")
         << " for each load, so it carries sampling error; ";
   } else {
-    out << "a reload deals each seat one fixed set of items, taken from the pool in order, "
-           "rather than a random draw; every reload deals the same number of items, the one "
+    const bool capped = std::any_of(config.itemCaps.begin(), config.itemCaps.end(),
+                                    [](std::uint8_t cap) { return cap != 0; });
+    out << "a reload deals each seat one fixed set of items, taken from the pool in order"
+        << (capped ? " and passing over any type the seat is at its cap for" : "")
+        << ", rather than a random draw; every reload deals the same number of items, the one "
            "named above; ";
   }
   out << "a choice does not infer a shell's type from what another seat chose to do; ";
@@ -614,9 +617,9 @@ std::string describeAssumptions(const RuleConfig& config, const SolveOptions& op
     out << "For the dealer, a failed Expired Medicine always costs it a charge, even below the "
            "heal floor, where the script leaves its charges as they were. ";
   }
-  out << "Where the game's scene data has not been extracted, such as the story loads and the "
-         "item pool, the rules follow the assumptions listed in docs/RULES.md. Values are the "
-         "probability of being the last player standing in this round.";
+  out << "Where these rules differ from the game's, such as the loads of a story stage, "
+         "docs/RULES.md lists the difference. Values are the probability of being the last "
+         "player standing in this round.";
   return out.str();
 }
 
