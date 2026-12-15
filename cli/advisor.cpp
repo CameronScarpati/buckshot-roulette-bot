@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <exception>
 #include <iomanip>
 #include <iostream>
 #include <sstream>
@@ -1414,9 +1415,9 @@ int runOnce(const std::string& text, int seat, int reloads, bool deepen, int dea
   return 0;
 }
 
-}  // namespace
-
-int main(int argc, char** argv) {
+// The whole command. main below only turns an escaping exception into a
+// message.
+int runAdvisor(int argc, char** argv) {
   Session session;
   std::string error;
   if (!notation::parse("p1=4/4 p2=4/4 tube=2L2B turn=p1", &session.state, &error)) {
@@ -1927,4 +1928,22 @@ int main(int argc, char** argv) {
     std::cout << "I do not know the command " << words[0] << ". Type help.\n";
   }
   return 0;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  // An exception that reaches here, such as std::bad_alloc from a search
+  // larger than the memory, ends the run with a message and status 1. The
+  // handlers write with fputs, which throws nothing.
+  try {
+    return runAdvisor(argc, argv);
+  } catch (const std::exception& error) {
+    std::fputs("advisor: ", stderr);
+    std::fputs(error.what(), stderr);
+    std::fputs("\n", stderr);
+  } catch (...) {
+    std::fputs("advisor: stopped by an unexpected error\n", stderr);
+  }
+  return 1;
 }

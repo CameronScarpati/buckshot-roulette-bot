@@ -7,6 +7,8 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
+#include <exception>
 #include <iomanip>
 #include <iostream>
 #include <sstream>
@@ -555,9 +557,9 @@ void printHelp() {
             << cli::ruleSettingsHelp();
 }
 
-}  // namespace
-
-int main(int argc, char** argv) {
+// The whole command. main below only turns an escaping exception into a
+// message.
+int runPlay(int argc, char** argv) {
   Options options;
   int batchRounds = 0;
   BatchOpponent batchOpponent = BatchOpponent::Solver;
@@ -764,4 +766,22 @@ int main(int argc, char** argv) {
     if (event.kind == Event::Kind::Over) std::cout << event.text << "\n";
   }
   return 0;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  // An exception that reaches here, such as std::bad_alloc from a search
+  // larger than the memory, ends the run with a message and status 1. The
+  // handlers write with fputs, which throws nothing.
+  try {
+    return runPlay(argc, argv);
+  } catch (const std::exception& error) {
+    std::fputs("play: ", stderr);
+    std::fputs(error.what(), stderr);
+    std::fputs("\n", stderr);
+  } catch (...) {
+    std::fputs("play: stopped by an unexpected error\n", stderr);
+  }
+  return 1;
 }
