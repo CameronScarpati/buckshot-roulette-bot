@@ -73,6 +73,20 @@ Requires a C++17 compiler and CMake 3.16 or newer. The test suite fetches Google
 configure time, so the first build needs a network connection. These four commands are run
 on a clean checkout by CI, so they cannot drift away from what works.
 
+### On Windows
+
+With the Visual Studio 2022 Build Tools, the configuration is named when building and
+testing:
+
+```powershell
+cmake -B build
+cmake --build build --config Release --parallel
+ctest --test-dir build -C Release --output-on-failure
+```
+
+The programs are written to `build\Release`, so `build/advisor` and `build/play` in the
+commands below are `build\Release\advisor.exe` and `build\Release\play.exe` there.
+
 ## Asking about a position
 
 ```sh
