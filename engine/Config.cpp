@@ -1,6 +1,7 @@
 #include "engine/Config.h"
 
 #include <sstream>
+#include <utility>
 
 namespace bsr {
 namespace {
@@ -88,8 +89,11 @@ RuleConfig RuleConfig::doubleOrNothing(std::uint8_t charges) {
   config.itemsPerLoadMax = 5;
   // The game draws a total of 2 to 8 shells and loads half of them live,
   // rounded down and at least one (RoundManager.gd 148-152), which gives these
-  // seven loads, each with chance one in seven.
-  config.loadTable = {{1, 1}, {1, 2}, {2, 2}, {2, 3}, {3, 3}, {3, 4}, {4, 4}};
+  // seven loads, each with chance one in seven. Each load is made from two
+  // std::uint8_t values, so that std::pair converts nothing.
+  const auto load = [](std::uint8_t live, std::uint8_t blank) { return std::pair{live, blank}; };
+  config.loadTable = {load(1, 1), load(1, 2), load(2, 2), load(2, 3),
+                      load(3, 3), load(3, 4), load(4, 4)};
   // A round's loads come from five entries drawn as it begins; every load
   // after the fifth deals the fifth entry again (RoundManager.gd 142-157, 161,
   // 197).
