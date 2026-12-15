@@ -376,6 +376,7 @@ std::vector<Outcome> apply(const GameState& state, const Action& action, const R
   if (action.item == Item::Adrenaline) {
     paid.players[seat].hand.removeCopy(Item::Adrenaline, 0);
     paid.players[action.stealFrom].hand.removeCopy(action.stolen, action.copy);
+    noteSteal(&paid, seat, action.stolen, config);
   } else {
     paid.players[seat].hand.removeCopy(action.item, action.copy);
   }
@@ -418,6 +419,63 @@ std::vector<std::tuple<std::uint8_t, std::uint8_t, double>> loadDistribution(
     }
   }
   return table;
+}
+
+bool repeatsFifth(const GameState& state, const RuleConfig& config) {
+  return config.repeatFifthLoad && state.load >= 5;
+}
+
+std::vector<std::tuple<std::uint8_t, std::uint8_t, double>> nextLoads(const GameState& state,
+                                                                      const RuleConfig& config) {
+  if (repeatsFifth(state, config)) return {{state.fifthLive, state.fifthBlank, 1.0}};
+  return loadDistribution(config);
+}
+
+void countLoad(GameState* state, std::uint8_t live, std::uint8_t blank, std::uint8_t items) {
+  if (state->load == 0 || state->load >= 5) return;
+  ++state->load;
+  if (state->load == 5) {
+    state->fifthLive = live;
+    state->fifthBlank = blank;
+    state->fifthItems = items;
+  }
+}
+
+bool mayBeDealt(const GameState& state, int seat, Item item, const RuleConfig& config) {
+  const int cap = config.itemCaps[itemIndex(item)];
+  return cap == 0 || state.tally(seat, item) < cap;
+}
+
+std::vector<Item> dealPool(const GameState& state, int seat, const RuleConfig& config, bool noSaw) {
+  std::vector<Item> pool;
+  pool.reserve(config.itemPool.size());
+  for (Item item : config.itemPool) {
+    if (noSaw && item == Item::HandSaw) continue;
+    if (mayBeDealt(state, seat, item, config)) pool.push_back(item);
+  }
+  return pool;
+}
+
+void noteSteal(GameState* state, int thief, Item stolen, const RuleConfig& config) {
+  if (config.mode == Mode::Multiplayer || state->playerCount != 2) return;
+  const auto bump = [state](int seat, Item item, int by) {
+    std::int8_t& gap = state->tallyGap[seat][static_cast<std::size_t>(itemIndex(item))];
+    gap = static_cast<std::int8_t>(std::max(-64, std::min(64, gap + by)));
+  };
+  if (thief == 0) {
+    // Seat 1 spends its Adrenaline through its own count, takes one off seat
+    // 2's count of the stolen type, and then uses the item through its own
+    // count too, although it never held it (ItemInteraction.gd 97-111).
+    bump(0, stolen, -1);
+    return;
+  }
+  // Seat 2 takes one off its own count of the type it wants, which it does not
+  // hold, and leaves its Adrenaline counted (DealerIntelligence.gd 237-258).
+  // Seat 1's count drops only for a Hand Saw, the first type the loop checks
+  // before it stops (HandManager.gd 79-82).
+  bump(1, stolen, -1);
+  bump(1, Item::Adrenaline, 1);
+  if (stolen != Item::HandSaw) bump(0, stolen, 1);
 }
 
 void reloadInto(GameState* state, std::uint8_t live, std::uint8_t blank, const RuleConfig& config) {
@@ -476,36 +534,123 @@ std::array<double, kMaxShells> phoneOffsetWeights(int seat, int playerCount, int
 std::vector<Outcome> reloadOutcomes(const GameState& state, const RuleConfig& config,
                                     bool dealItems) {
   std::vector<Outcome> out;
-  for (const auto& entry : loadDistribution(config)) {
+  const bool repeat = repeatsFifth(state, config);
+  const int count = repeat ? state.fifthItems : config.itemsDealtPerLoad();
+  for (const auto& entry : nextLoads(state, config)) {
     Outcome branch;
     branch.probability = std::get<2>(entry);
     branch.state = state;
     GameState& next = branch.state;
     reloadInto(&next, std::get<0>(entry), std::get<1>(entry), config);
+    countLoad(&next, std::get<0>(entry), std::get<1>(entry), static_cast<std::uint8_t>(count));
     if (dealItems) {
-      // The deal is not drawn: each living seat gains up to itemsDealtPerLoad()
-      // items taken in turn from the pool, starting at its own seat index and
-      // added after what it already holds, which is one deterministic spread
-      // rather than a distribution over deals. Enumerating them would multiply
-      // the state space by thousands per reload. The count, which the game
-      // draws at every load, is taken at the middle of its range (2 to 5 in
-      // Double or Nothing, modelled at 4). docs/RULES.md lists both among the
-      // approximations.
+      // The deal is not drawn: each living seat gains up to `count` items
+      // taken in turn from the pool, starting at its own seat index, passing
+      // over any type at its limit, and added after what it already holds,
+      // which is one deterministic spread rather than a distribution over
+      // deals. Enumerating them would multiply the state space by thousands
+      // per reload. The count, which the game draws at every load, is taken at
+      // the middle of its range (2 to 5 in Double or Nothing, modelled at 4),
+      // unless the load repeats the fifth, whose count is known. docs/RULES.md
+      // lists both among the approximations.
       const std::vector<Item>& pool = config.itemPool;
-      if (!pool.empty()) {
+      const std::size_t size = pool.size();
+      if (size > 0) {
         const int limit = std::min<int>(config.itemLimit, kMaxItemsPerSeat);
         for (int i = 0; i < next.playerCount; ++i) {
           PlayerState& player = next.players[i];
           if (!player.alive()) continue;
           const int room = limit - player.itemCount();
-          const int toDeal = std::min<int>(config.itemsDealtPerLoad(), std::max(0, room));
+          const int toDeal = std::min<int>(count, std::max(0, room));
+          std::size_t at = static_cast<std::size_t>(i);
           for (int d = 0; d < toDeal; ++d) {
-            player.hand.append(pool[static_cast<std::size_t>(d + i) % pool.size()]);
+            bool dealt = false;
+            for (std::size_t tried = 0; tried < size && !dealt; ++tried, ++at) {
+              const Item item = pool[at % size];
+              if (!mayBeDealt(next, i, item, config)) continue;
+              player.hand.append(item);
+              dealt = true;
+            }
+            if (!dealt) break;
           }
         }
       }
     }
     out.push_back(branch);
+  }
+  return out;
+}
+
+namespace {
+
+/// SplitMix64: a small, well mixed generator that needs nothing but a seed, so
+/// that a deal is a pure function of the seed and the sample index.
+std::uint64_t splitMix(std::uint64_t* x) {
+  std::uint64_t z = (*x += 0x9e3779b97f4a7c15ULL);
+  z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
+  z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
+  return z ^ (z >> 31);
+}
+
+/// A whole number in [0, n), for n far below 2^32.
+int below(std::uint64_t* x, int n) {
+  const std::uint64_t top = splitMix(x) >> 32;
+  return static_cast<int>((top * static_cast<std::uint64_t>(n)) >> 32);
+}
+
+}  // namespace
+
+std::vector<Outcome> sampledReloadOutcomes(const GameState& state, const RuleConfig& config,
+                                           int samples, std::uint64_t seed) {
+  std::vector<Outcome> out;
+  if (samples <= 0) return out;
+  const std::vector<Item>& pool = config.itemPool;
+  const int low = config.itemsPerLoad;
+  const int high = std::max<int>(config.itemsPerLoad, config.itemsPerLoadMax);
+  const int span = high - low + 1;
+  const int limit = std::min<int>(config.itemLimit, kMaxItemsPerSeat);
+  const bool repeat = repeatsFifth(state, config);
+
+  // Draw every sample's deal once; a reload leaves the hands as they were, so
+  // the deal is the same whichever shells are loaded. Each item is drawn from
+  // the types its seat may still be dealt, so a type at its limit is passed
+  // over as the game passes over it. Each seat makes its draws in full
+  // whatever room it has, so a full hand keeps fewer of them, as the game
+  // stops dealing at the limit, and the next seat's draws do not move.
+  std::vector<GameState> dealt(static_cast<std::size_t>(samples), state);
+  std::vector<std::uint8_t> counts(static_cast<std::size_t>(samples), 0);
+  for (int k = 0; k < samples; ++k) {
+    std::uint64_t x =
+        seed ^ (std::uint64_t{0xd1b54a32d192ed03U} * static_cast<std::uint64_t>(k + 1));
+    const int count = repeat ? state.fifthItems : low + k % span;
+    counts[static_cast<std::size_t>(k)] = static_cast<std::uint8_t>(count);
+    GameState& hands = dealt[static_cast<std::size_t>(k)];
+    if (pool.empty()) continue;
+    for (int seat = 0; seat < hands.playerCount; ++seat) {
+      PlayerState& player = hands.players[seat];
+      for (int d = 0; d < count; ++d) {
+        const std::vector<Item> open = dealPool(hands, seat, config, false);
+        if (open.empty()) {
+          splitMix(&x);
+          continue;
+        }
+        const Item item = open[static_cast<std::size_t>(below(&x, static_cast<int>(open.size())))];
+        if (player.alive() && player.itemCount() < limit) player.hand.append(item);
+      }
+    }
+  }
+
+  const double share = 1.0 / static_cast<double>(samples);
+  for (const auto& entry : nextLoads(state, config)) {
+    for (int k = 0; k < samples; ++k) {
+      Outcome branch;
+      branch.probability = std::get<2>(entry) * share;
+      branch.state = dealt[static_cast<std::size_t>(k)];
+      reloadInto(&branch.state, std::get<0>(entry), std::get<1>(entry), config);
+      countLoad(&branch.state, std::get<0>(entry), std::get<1>(entry),
+                counts[static_cast<std::size_t>(k)]);
+      out.push_back(branch);
+    }
   }
   return out;
 }

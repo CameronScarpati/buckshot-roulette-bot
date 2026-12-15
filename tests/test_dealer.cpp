@@ -1089,11 +1089,11 @@ TEST(DealerAdvisor, ANodeLimitStopsTheSearchAndSaysSo) {
   const AdvisorRun json = advisor(position + " --node-limit 1 --json");
   ASSERT_EQ(json.code, 0) << json.errors;
   EXPECT_NE(json.output.find("\"truncated\": true, \"budgetReached\": false, "
-                             "\"nodeLimitHit\": true}"),
+                             "\"nodeLimitHit\": true, "),
             std::string::npos)
       << json.output;
   const AdvisorRun whole = advisor(position + " --json");
-  EXPECT_NE(whole.output.find("\"nodeLimitHit\": false}"), std::string::npos) << whole.output;
+  EXPECT_NE(whole.output.find("\"nodeLimitHit\": false, "), std::string::npos) << whole.output;
   const AdvisorRun text = advisor(position + " --node-limit 1");
   EXPECT_NE(text.output.find("stopped at the node limit; values may be wrong"), std::string::npos)
       << text.output;

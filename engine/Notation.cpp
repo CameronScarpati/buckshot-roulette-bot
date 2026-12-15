@@ -165,6 +165,104 @@ bool parsePhoned(const std::string& value, int* seatNumber, std::vector<int>* si
   return true;
 }
 
+const char* const kLoadShape =
+    "load must look like load=3, or load=5:2L3B:4 for the fifth load or a later one";
+const char* const kTallyShape = "tally must look like tally=p1:cig-1 or tally=p2:adr+1,cig-1";
+
+/// Read `load=N`, and for N of five the fifth load's shells and item count.
+bool parseLoad(const std::string& value, GameState* state, std::string* error) {
+  const std::vector<std::string> parts = split(value, ':');
+  int load = 0;
+  if (parts.empty() || !parseInt(parts[0], &load) || load < 1 || load > 5) {
+    *error = kLoadShape;
+    return false;
+  }
+  state->load = static_cast<std::uint8_t>(load);
+  if (load < 5) {
+    if (parts.size() != 1) {
+      *error = "only load=5 names the fifth load's shells and items, as in load=5:2L3B:4";
+      return false;
+    }
+    return true;
+  }
+  if (parts.size() != 3) {
+    *error = kLoadShape;
+    return false;
+  }
+  const std::string& shells = parts[1];
+  const std::size_t livePos = shells.find('l');
+  const std::size_t blankPos = shells.find('b');
+  int live = 0;
+  int blank = 0;
+  int items = 0;
+  if (livePos == std::string::npos || blankPos == std::string::npos || blankPos < livePos ||
+      blankPos + 1 != shells.size() || !parseInt(shells.substr(0, livePos), &live) ||
+      !parseInt(shells.substr(livePos + 1, blankPos - livePos - 1), &blank) ||
+      !parseInt(parts[2], &items)) {
+    *error = kLoadShape;
+    return false;
+  }
+  if (live < 1 || blank < 1 || live + blank > kMaxShells) {
+    *error = "the fifth load holds at least one live and one blank shell and at most " +
+             std::to_string(kMaxShells) + " in all";
+    return false;
+  }
+  if (items > kMaxItemsPerSeat) {
+    *error = "a load deals a seat at most 8 items";
+    return false;
+  }
+  state->fifthLive = static_cast<std::uint8_t>(live);
+  state->fifthBlank = static_cast<std::uint8_t>(blank);
+  state->fifthItems = static_cast<std::uint8_t>(items);
+  return true;
+}
+
+/// Read one `tally=` token: how far a seat's count of each type the game
+/// keeps stands from the copies it holds.
+bool parseTally(const std::string& value, GameState* state, IndexedArray<bool, 2>* given,
+                std::string* error) {
+  const std::size_t colon = value.find(':');
+  int seat = 0;
+  if (colon == std::string::npos || !parseSeat(value.substr(0, colon), state->playerCount, &seat)) {
+    *error = kTallyShape;
+    return false;
+  }
+  if ((*given)[seat]) {
+    *error = "tally is given twice for p" + std::to_string(seat + 1);
+    return false;
+  }
+  (*given)[seat] = true;
+  const std::vector<std::string> parts = split(value.substr(colon + 1), ',');
+  if (parts.empty()) {
+    *error = kTallyShape;
+    return false;
+  }
+  for (const std::string& part : parts) {
+    const std::size_t sign = part.find_first_of("+-");
+    if (sign == std::string::npos || sign == 0) {
+      *error = kTallyShape;
+      return false;
+    }
+    Item item;
+    if (!itemFromToken(part.substr(0, sign), &item)) {
+      *error = "no item is called " + part.substr(0, sign);
+      return false;
+    }
+    int by = 0;
+    if (!parseInt(part.substr(sign + 1), &by) || by < 1 || by > 64) {
+      *error = "a tally moves a count by 1 to 64, as in tally=p1:cig-1";
+      return false;
+    }
+    std::int8_t& gap = state->tallyGap[seat][static_cast<std::size_t>(itemIndex(item))];
+    if (gap != 0) {
+      *error = "tally names " + part.substr(0, sign) + " twice for p" + std::to_string(seat + 1);
+      return false;
+    }
+    gap = static_cast<std::int8_t>(part[sign] == '-' ? -by : by);
+  }
+  return true;
+}
+
 /// Everything `parse` and `parsePosition` share. With `whole` unset, the tokens
 /// that only a whole position carries are refused.
 bool parseText(const std::string& text, bool whole, Position* position, std::string* error) {
@@ -184,6 +282,9 @@ bool parseText(const std::string& text, bool whole, Position* position, std::str
   std::vector<std::string> knownTokens;
   std::string turnToken;
   bool listCigs = false;
+  bool loadGiven = false;
+  std::string loadToken;
+  std::vector<std::string> tallyTokens;
   bool dealerGiven = false;
   Core core = Core::None;
   bool med = false;
@@ -227,6 +328,15 @@ bool parseText(const std::string& text, bool whole, Position* position, std::str
         read.sizeAtUse = static_cast<std::uint8_t>(size);
         reads.push_back(read);
       }
+    } else if (key == "load") {
+      if (loadGiven) {
+        *error = "load is given twice";
+        return false;
+      }
+      loadGiven = true;
+      loadToken = value;
+    } else if (key == "tally") {
+      tallyTokens.push_back(value);
     } else if (key == "inverted") {
       inverted = true;
     } else if (key == "restraintused") {
@@ -367,6 +477,15 @@ bool parseText(const std::string& text, bool whole, Position* position, std::str
     return false;
   }
   result.dealerListCigs = listCigs;
+  if (loadGiven && !parseLoad(loadToken, &result, error)) return false;
+  if (!tallyTokens.empty() && result.playerCount != 2) {
+    *error = "tally needs exactly two seats";
+    return false;
+  }
+  IndexedArray<bool, 2> tallyGiven{};
+  for (const std::string& entry : tallyTokens) {
+    if (!parseTally(entry, &result, &tallyGiven, error)) return false;
+  }
 
   if (!turnToken.empty() && !parseSeat(turnToken, result.playerCount, &turnSeat)) {
     *error = "turn must name a seat, as in turn=p1";
@@ -632,6 +751,23 @@ std::string print(const GameState& state) {
     }
   }
   if (state.dealerListCigs) out << " listcigs";
+  if (state.load > 0) {
+    out << " load=" << static_cast<int>(state.load);
+    if (state.load >= 5) {
+      out << ":" << static_cast<int>(state.fifthLive) << "L" << static_cast<int>(state.fifthBlank)
+          << "B:" << static_cast<int>(state.fifthItems);
+    }
+  }
+  for (int seat = 0; seat < 2 && seat < state.playerCount; ++seat) {
+    bool anyGap = false;
+    for (int i = 0; i < kItemCount; ++i) {
+      const int gap = state.tally(seat, itemAt(i)) - state.players[seat].hand.count(itemAt(i));
+      if (gap == 0) continue;
+      out << (anyGap ? "," : " tally=p" + std::to_string(seat + 1) + ":") << itemToken(itemAt(i))
+          << (gap > 0 ? "+" : "-") << (gap > 0 ? gap : -gap);
+      anyGap = true;
+    }
+  }
   return out.str();
 }
 

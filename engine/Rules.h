@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
 #include <vector>
 
 #include "engine/Config.h"
@@ -48,9 +49,50 @@ std::vector<Outcome> apply(const GameState& state, const Action& action, const R
 std::vector<Outcome> reloadOutcomes(const GameState& state, const RuleConfig& config,
                                     bool dealItems);
 
+/// Every load a reload can produce, each paired with `samples` deals drawn at
+/// random the way the game draws them: every living seat takes the load's
+/// count of items, one at a time, each type in the pool equally likely, and
+/// stops at the table limit (ItemManager.gd 229-236, 346-347). The count is
+/// spread evenly over its range (RoundManager.gd 154): sample k deals the k-th
+/// count of the range, wrapping round, so a multiple of the range's length
+/// gives every count the same weight. Each branch carries the load's
+/// probability divided by `samples`.
+///
+/// The deals depend only on `seed` and the sample index, never on the state,
+/// so every position handed the same seed meets the same deals. Two moves
+/// compared at one reload are then compared over the same futures, which
+/// keeps the sampling noise out of the difference between them.
+std::vector<Outcome> sampledReloadOutcomes(const GameState& state, const RuleConfig& config,
+                                           int samples, std::uint64_t seed);
+
 /// The shell compositions a reload may draw, as (live, blank, probability).
 std::vector<std::tuple<std::uint8_t, std::uint8_t, double>> loadDistribution(
     const RuleConfig& config);
+
+/// The shell compositions the next load of `state` may draw. Once the tube
+/// holds a round's fifth load or a later one and the rule set repeats the
+/// fifth, the next load is the fifth again, with probability one.
+std::vector<std::tuple<std::uint8_t, std::uint8_t, double>> nextLoads(const GameState& state,
+                                                                      const RuleConfig& config);
+
+/// Whether the next load of `state` repeats the round's fifth.
+bool repeatsFifth(const GameState& state, const RuleConfig& config);
+
+/// Count a load just dealt into `state->load`, keeping the fifth's shells and
+/// item count, when the load is known. A table counts from its first load; a
+/// position that does not state its load stays unknown.
+void countLoad(GameState* state, std::uint8_t live, std::uint8_t blank, std::uint8_t items);
+
+/// Whether the rule set's limits let `seat` be dealt one more `item`.
+bool mayBeDealt(const GameState& state, int seat, Item item, const RuleConfig& config);
+
+/// The items `seat` draws its next item from: the rule set's pool in order,
+/// less every type at its limit, and less the Hand Saw when `noSaw` is set.
+std::vector<Item> dealPool(const GameState& state, int seat, const RuleConfig& config, bool noSaw);
+
+/// Move the game's item counts as a steal of `stolen` by `thief` does. Only a
+/// two-seat table in story mode or Double or Nothing keeps counts.
+void noteSteal(GameState* state, int thief, Item stolen, const RuleConfig& config);
 
 /// Load `live` and `blank` shells into an empty tube and apply what a load does
 /// to the table: a sawed barrel stays sawed where the rules say so, handcuffs

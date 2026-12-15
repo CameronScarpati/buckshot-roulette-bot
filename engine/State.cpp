@@ -113,10 +113,18 @@ int GameState::nextSeat(int from) const {
   return from;
 }
 
+int GameState::tally(int seat, Item item) const {
+  const int held = players[seat].hand.count(item);
+  if (seat >= 2) return held;
+  return held + static_cast<int>(tallyGap[seat][static_cast<std::size_t>(itemIndex(item))]);
+}
+
 bool GameState::operator==(const GameState& other) const {
   if (playerCount != other.playerCount || current != other.current ||
       direction != other.direction || cuffUsedThisTurn != other.cuffUsedThisTurn ||
-      dealerListCigs != other.dealerListCigs) {
+      dealerListCigs != other.dealerListCigs || load != other.load ||
+      fifthLive != other.fifthLive || fifthBlank != other.fifthBlank ||
+      fifthItems != other.fifthItems || tallyGap != other.tallyGap) {
     return false;
   }
   if (!(tube == other.tube)) return false;
@@ -142,6 +150,13 @@ std::string GameState::debugString() const {
     }
   }
   if (dealerListCigs) out << " | listcigs";
+  if (load > 0) out << " | load " << static_cast<int>(load);
+  for (int seat = 0; seat < 2; ++seat) {
+    for (int i = 0; i < kItemCount; ++i) {
+      const int gap = tally(seat, itemAt(i)) - players[seat].hand.count(itemAt(i));
+      if (gap != 0) out << " | p" << (seat + 1) << " " << itemToken(itemAt(i)) << " gap " << gap;
+    }
+  }
   return out.str();
 }
 
@@ -206,6 +221,22 @@ std::size_t hash<bsr::GameState>::operator()(const bsr::GameState& state) const 
     }
   }
   mix(state.dealerListCigs ? 1u : 0u);
+  // The load and the counts are mixed in only when set, so a position that
+  // carries neither hashes as it did before they existed.
+  if (state.load > 0) {
+    mix(static_cast<std::uint64_t>(state.load) << 24u |
+        static_cast<std::uint64_t>(state.fifthLive) << 16u |
+        static_cast<std::uint64_t>(state.fifthBlank) << 8u | state.fifthItems);
+  }
+  for (int seat = 0; seat < 2; ++seat) {
+    for (int i = 0; i < bsr::kItemCount; ++i) {
+      const std::int8_t gap = state.tallyGap[seat][static_cast<std::size_t>(i)];
+      if (gap == 0) continue;
+      const std::uint64_t slot =
+          static_cast<std::uint64_t>(seat) * bsr::kItemCount + static_cast<std::uint64_t>(i);
+      mix(slot << 8u | static_cast<std::uint64_t>(gap + 128));
+    }
+  }
   return static_cast<std::size_t>(h);
 }
 

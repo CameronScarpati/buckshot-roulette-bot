@@ -7,6 +7,8 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
+#include <exception>
 #include <iomanip>
 #include <iostream>
 #include <sstream>
@@ -38,6 +40,10 @@ struct Options {
   int players = 2;
   int you = 0;
   int reloadBudget = 2;
+  /// --reloads auto: deepen one reload at a time up to the budget.
+  bool deepen = false;
+  /// --deals N: random deals averaged over at every load, 0 for the fixed spread.
+  int dealSamples = 0;
   /// The node limit every solve the program makes stops at.
   long long nodeLimit = SolveOptions{}.nodeLimit;
   bool quiet = false;
@@ -119,6 +125,8 @@ SolveOptions solveOptionsFor(const Options& options, int seat, OpponentModel opp
   SolveOptions solveOptions;
   solveOptions.seat = seat;
   solveOptions.reloadBudget = options.reloadBudget;
+  solveOptions.deepen = options.deepen;
+  solveOptions.dealSamples = options.dealSamples;
   solveOptions.nodeLimit = options.nodeLimit;
   solveOptions.opponent = opponent;
   return solveOptions;
@@ -424,7 +432,10 @@ int runBatch(int rounds, const Options& options, BatchOpponent opponent, const R
   if (config.mode == Mode::DoubleOrNothing && options.charges == 0) {
     std::cout << "drawn per round, ";
   }
-  std::cout << players << " seats, reload budget " << reloadBudget << "\n";
+  std::cout << players << " seats, reload budget " << (options.deepen ? "auto up to " : "")
+            << reloadBudget;
+  if (options.dealSamples > 0) std::cout << ", " << options.dealSamples << " random deals a load";
+  std::cout << "\n";
   const char* against = "(solver, against the solver)";
   if (opponent == BatchOpponent::Heuristic) against = "(solver, against the heuristic)";
   if (opponent == BatchOpponent::Dealer) against = "(solver, against the scripted dealer)";
@@ -457,7 +468,8 @@ int chooseFromMenu(const std::vector<Action>& actions, const GameState& state) {
 }
 
 void printHelp() {
-  std::cout << "play [--seed N] [--charges N] [--players N] [--reloads N] [--mode MODE]\n"
+  std::cout << "play [--seed N] [--charges N] [--players N] [--reloads N|auto] [--deals N] [--mode "
+               "MODE]\n"
                "     [--opponent solver|dealer] [--watch] [--pace MS] [--node-limit N]\n"
                "     [--selfplay ROUNDS | --baseline ROUNDS | --dealer ROUNDS] [--quiet]\n"
                "     [rule settings, listed below]\n\n"
@@ -475,7 +487,16 @@ void printHelp() {
                "                      two, the multiplayer rules apply and the solver plays\n"
                "                      every seat but yours, each for its own survival.\n"
                "  --reloads N         how many reloads the solver looks through, 0 to 6\n"
-               "                      (default 2).\n"
+               "                      (default 2), or auto: look through none, then one,\n"
+               "                      and so on up to 6, and stop once every line ends\n"
+               "                      or the best move is the one the depth before chose.\n"
+               "                      A depth that runs past the node limit is dropped\n"
+               "                      and the depth before it answers.\n"
+               "  --deals N           how a reload the solver looks through deals items:\n"
+               "                      0, the default, deals each seat one fixed set from\n"
+               "                      the pool; 1 to 64 averages over that many deals\n"
+               "                      drawn at random as the game draws them. Each deal\n"
+               "                      multiplies the work past a reload.\n"
                "  --node-limit N      stop each search once it has met N new positions,\n"
                "                      1 to 10000000000 (default 40000000). A search that\n"
                "                      stops there values every line it has not finished by\n"
@@ -523,21 +544,22 @@ void printHelp() {
                "A double or nothing load takes its counts the way the game's script does:\n"
                "2 to 8 shells with the live count half the total, rounded down and at\n"
                "least 1, so live shells never outnumber blanks, and 2 to 5 items a seat\n"
-               "unless --items-per-load is given. The first load of a round at 2 charges\n"
-               "deals no Hand Saw. Each load is announced as \"The gun is loaded with N\n"
-               "live and M blank.\" A story stage takes its loads from the game's scene\n"
-               "data, which has not been extracted, so here they are drawn at random from\n"
-               "the solver's distribution and can include loads the stage never deals. So\n"
-               "a survival rate from --dealer in a story stage is not measured on the\n"
-               "game's own loads.\n\n"
+               "unless --items-per-load is given. From the sixth load of a round on, every\n"
+               "load repeats the fifth. A seat is dealt each type only below that type's\n"
+               "cap. The first load of a round at 2 charges deals no Hand Saw. Each load\n"
+               "is announced as \"The gun is loaded with N live and M blank.\" The game\n"
+               "plays a story stage's loads in a fixed order, which is not followed here:\n"
+               "they are drawn at random from the solver's distribution and can include\n"
+               "loads the stage never deals. So a survival rate from --dealer in a story\n"
+               "stage is not measured on the game's own loads.\n\n"
                "A batch at the default reload budget takes minutes a round. Pass\n"
                "--reloads 0 or 1 for a batch you intend to wait for.\n\n"
             << cli::ruleSettingsHelp();
 }
 
-}  // namespace
-
-int main(int argc, char** argv) {
+// The whole command. main below only turns an escaping exception into a
+// message.
+int runPlay(int argc, char** argv) {
   Options options;
   int batchRounds = 0;
   BatchOpponent batchOpponent = BatchOpponent::Solver;
@@ -560,8 +582,9 @@ int main(int argc, char** argv) {
       if (!cli::nextNumber(argc, argv, &i, arg, 2, kMaxPlayers, &number)) return 2;
       options.players = static_cast<int>(number);
     } else if (arg == "--reloads") {
-      if (!cli::nextNumber(argc, argv, &i, arg, 0, 6, &number)) return 2;
-      options.reloadBudget = static_cast<int>(number);
+      if (!cli::nextReloads(argc, argv, &i, arg, &options.reloadBudget, &options.deepen)) return 2;
+    } else if (arg == "--deals") {
+      if (!cli::nextDeals(argc, argv, &i, arg, &options.dealSamples)) return 2;
     } else if (arg == "--node-limit") {
       if (!cli::nextNumber(argc, argv, &i, arg, 1LL, 10000000000LL, &options.nodeLimit)) return 2;
     } else if (arg == "--quiet") {
@@ -743,4 +766,22 @@ int main(int argc, char** argv) {
     if (event.kind == Event::Kind::Over) std::cout << event.text << "\n";
   }
   return 0;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  // An exception that reaches here, such as std::bad_alloc from a search
+  // larger than the memory, ends the run with a message and status 1. The
+  // handlers write with fputs, which throws nothing.
+  try {
+    return runPlay(argc, argv);
+  } catch (const std::exception& error) {
+    std::fputs("play: ", stderr);
+    std::fputs(error.what(), stderr);
+    std::fputs("\n", stderr);
+  } catch (...) {
+    std::fputs("play: stopped by an unexpected error\n", stderr);
+  }
+  return 1;
 }

@@ -414,19 +414,38 @@ function checkRanking(ranking, view) {
 const engine = wrap(await createEngine());
 
 const PINNED = {
-  1: 'p1=3/3[phone,inv] p2=3/3[beer,cig] tube=2L3B turn=p1',
-  2: 'p1=2/2[mg,inv,cuff] p2=2/2[cig,cuff,mg] tube=2L3B turn=p1',
-  4: 'p1=3/3[cig,cuff,phone,med,saw] p2=3/3[adr,mg,saw,med,cig] tube=4L4B turn=p1',
-  6: 'p1=4/4[cig,inv,mg,cig,cuff] p2=4/4[beer,mg,phone,inv,inv] tube=1L1B turn=p1',
-  7: 'p1=2/2[inv,cuff,cuff] p2=2/2[med,med,phone] tube=4L4B turn=p1',
+  1: 'p1=3/3[phone,med] p2=3/3[beer,cig] tube=2L3B turn=p1 load=1',
+  2: 'p1=2/2[mg,inv,cuff] p2=2/2[cig,inv,adr] tube=2L3B turn=p1 load=1',
+  4: 'p1=3/3[cig,beer,mg,med,phone] p2=3/3[adr,mg,saw,med,inv] tube=4L4B turn=p1 load=1',
+  6: 'p1=4/4[cig,cuff,mg,med,mg] p2=4/4[beer,mg,phone,beer,cuff] tube=1L1B turn=p1 load=1',
+  7: 'p1=2/2[inv,cuff,adr] p2=2/2[med,beer,cuff] tube=4L4B turn=p1 load=1',
 };
+
+// The most of each type Double or Nothing deals a seat (docs/RULES.md, entry
+// 5). A round starts with an empty table, so every hand of a first load keeps
+// within them; a type missing here is not dealt in the mode.
+const DON_CAPS = { saw: 3, mg: 3, beer: 2, adr: 2, cig: 1, cuff: 1, med: 1, phone: 1, inv: 8 };
+
+function withinCaps(notation) {
+  for (const [, list] of notation.matchAll(/p[12]=\d+\/\d+\[([a-z,]*)\]/g)) {
+    const counts = {};
+    for (const type of list.split(',').filter(Boolean)) counts[type] = (counts[type] ?? 0) + 1;
+    for (const [type, count] of Object.entries(counts)) {
+      if (count > (DON_CAPS[type] ?? 0)) return false;
+    }
+  }
+  return true;
+}
+
 for (const [seed, first] of Object.entries(PINNED)) {
+  expect(withinCaps(first), `seed ${seed} pinned load keeps within the caps`);
   const start = engine.newRound('don', Number(seed), 0, 'human').ok;
   checkView(start);
   expect(start.loadNumber === 0 && start.tube.total === 0 && start.toMove === null, 'a new round');
   const load = engine.advance().ok;
   checkStep(load, start);
   expect(load.view.notation === first, `seed ${seed} loads ${load.view.notation}`);
+  expect(withinCaps(load.view.notation), `seed ${seed} dealt within the caps`);
   const ranking = engine.rank().ok;
   checkRanking(ranking, load.view);
 }

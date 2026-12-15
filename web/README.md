@@ -75,7 +75,7 @@ come from the page are these.
   2,000,000 new positions.
 - **Advise** uses the Double or Nothing rules, with the maximum charges seat 1 has in the
   written position. It looks through 0 or 1 reloads, as chosen; the command line advisor can
-  look through more. It stops after 1,600,000 new positions.
+  look through more. It stops after 2,000,000 new positions.
 - A search that reaches its limit says so above the moves: "The search stopped early; these
   chances may be off."
 

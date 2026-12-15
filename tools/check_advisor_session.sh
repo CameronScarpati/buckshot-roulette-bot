@@ -91,6 +91,13 @@ session "a load after the dealer's blank hands p1 the turn" "$PLAIN" \
 session "a load keeps the stale list and drops phone reads" "$PLAIN" \
   "set p1=2/2[cig] p2=2/2 tube=0L1B turn=p1 listcigs phoned=p2@3\nshot self blank\nload 1L1B\nstate\n" \
   "p1=2/2[cig] p2=2/2 tube=1L1B turn=p1 listcigs"
+session "a load counts on from a known load number" "$PLAIN" \
+  "set p1=2/2 p2=2/2 tube=0L1B turn=p1 load=3\nshot self blank\nload 1L1B\nstate\nshot self blank\nshot self live\nload 2L3B\nstate\n" \
+  "p1=2/2 p2=2/2 tube=1L1B turn=p1 load=4" \
+  "p1=1/2 p2=2/2 tube=2L3B turn=p1 load=5:2L3B:4"
+session "a load with no load number given counts nothing" "$PLAIN" \
+  "set p1=2/2 p2=2/2 tube=0L1B turn=p1\nshot self blank\nload 1L1B\nstate\n" \
+  "p1=2/2 p2=2/2 tube=1L1B turn=p1"
 
 # Which copy leaves a hand.
 session "give appends and take removes the copy named" "$PLAIN" \
@@ -113,13 +120,13 @@ session "an Adrenaline used alone takes nothing" "$PLAIN" \
   "p1=2/2[adr] p2=2/2 tube=1L1B turn=p1"
 session "a steal names the victim's copy" "$PLAIN" \
   "set p1=1/2[adr] p2=2/2[cig,mg,cig] tube=1L1B turn=p1\nuse adr p2 cig #2\nstate\n" \
-  "p1=2/2 p2=2/2[cig,mg] tube=1L1B turn=p1"
+  "p1=2/2 p2=2/2[cig,mg] tube=1L1B turn=p1 tally=p1:cig-1"
 session "the dealer steals p1's second glass" "$DEALER" \
   "set p1=2/2[mg,beer,mg] p2=2/2[adr] tube=2L2B turn=p2\nuse adr p1 mg unseen #2\nstate\n" \
-  "p1=2/2[mg,beer] p2=2/2 tube=2L2B turn=p2 known=p2:0L dealer=seen"
+  "p1=2/2[mg,beer] p2=2/2 tube=2L2B turn=p2 known=p2:0L tally=p1:mg+1 tally=p2:mg-1,adr+1 dealer=seen"
 session "the dealer steals p1's phone" "$DEALER" \
   "set p1=2/2[phone] p2=2/2[adr] tube=2L2B turn=p2\nuse adr p1 phone unseen\nstate\n" \
-  "p1=2/2 p2=2/2 tube=2L2B turn=p2 phoned=p2@4"
+  "p1=2/2 p2=2/2 tube=2L2B turn=p2 tally=p1:phone+1 tally=p2:phone-1,adr+1 phoned=p2@4"
 
 # Another seat's phone.
 session "another seat's phone is recorded unseen" "$PLAIN" \
@@ -185,7 +192,7 @@ session "medicine in the faded band" "--reloads 0 --opponent dealer --mode story
   "p1=0/5 p2=4/5 tube=1L1B turn=p1"
 session "stolen medicine at full charges" "$PLAIN" \
   "set p1=4/4[adr] p2=3/4[med] tube=1L1B turn=p1\nuse adr p2 med ok\nstate\n" \
-  "p1=4/4 p2=3/4 tube=1L1B turn=p1"
+  "p1=4/4 p2=3/4 tube=1L1B turn=p1 tally=p1:med-1"
 
 # A seat handed the turn has its lost turn behind it, and a seat marked as
 # restrained is still waiting to lose a turn, so it has not lost one.
@@ -271,7 +278,7 @@ session "an Inverter on a chamber nobody saw is refused" "$STORY" \
 session "the dealer's pass writes the stale list" "$DEALER" \
   "set p1=2/3[cig] p2=2/3[adr,mg] tube=2L2B turn=p2\nmg unseen\nstate\nuse adr p1 cig\nstate\n" \
   "p1=2/3[cig] p2=2/3[adr] tube=2L2B turn=p2 known=p2:0L listcigs dealer=seen" \
-  "p1=2/3 p2=3/3 tube=2L2B turn=p2 known=p2:0L dealer=seen"
+  "p1=2/3 p2=3/3 tube=2L2B turn=p2 known=p2:0L tally=p1:cig+1 tally=p2:cig-1,adr+1 dealer=seen"
 
 # Written positions.
 answer "a written memory is taken as the turn under way" \
@@ -288,7 +295,7 @@ answer "a node limit stops the search and says so" \
   "stopped at the node limit; values may be wrong"
 answer "the JSON answer reports the node limit" \
   "p1=1/1[mg,beer] p2=1/1[beer] tube=2L2B turn=p1" "$PLAIN --node-limit 1 --json" \
-  '"truncated": true, "budgetReached": false, "nodeLimitHit": true}'
+  '"truncated": true, "budgetReached": false, "nodeLimitHit": true, '
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures session(s) printed something else" >&2

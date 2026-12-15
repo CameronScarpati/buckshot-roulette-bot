@@ -79,6 +79,33 @@ struct GameState {
   /// 146-149). Only a two-seat table against the dealer reads it.
   bool dealerListCigs = false;
 
+  /// Which load of the round the tube holds, counted from one up to five, or
+  /// 0 when that is not known. Double or Nothing draws five entries as a round
+  /// begins and deals every load after the fifth from the fifth entry again
+  /// (RoundManager.gd 142-157, 161, 197), so 5 stands for the fifth load and
+  /// every later one, and from there the next load is known. A table always
+  /// knows it; a written position states it with `load=`.
+  std::uint8_t load = 0;
+  /// The fifth load's live and blank shells and the items each seat was
+  /// offered with it, kept once `load` reaches five.
+  std::uint8_t fifthLive = 0;
+  std::uint8_t fifthBlank = 0;
+  std::uint8_t fifthItems = 0;
+  /// The game's own count of each item type for seats 1 and 2, less the copies
+  /// that seat holds. A deal reads the count, not the hand (ItemManager.gd
+  /// 229-232, 352-355). The count rises with each item dealt and falls with each
+  /// use, so it equals the hand until a steal moves it: a steal by seat 1 lowers
+  /// seat 1's count of the stolen type (ItemInteraction.gd 97-111), and a steal
+  /// by seat 2 lowers seat 2's count of the stolen type but not of its
+  /// Adrenaline (DealerIntelligence.gd 237-258), and lowers seat 1's count only
+  /// for a Hand Saw (HandManager.gd 79-82). A written position states a count
+  /// that differs from the hand with `tally=`. Zero beyond two seats.
+  IndexedArray<std::array<std::int8_t, kItemCount>, 2> tallyGap{};
+
+  /// The game's count of `item` for `seat`: the copies the seat holds plus its
+  /// gap.
+  int tally(int seat, Item item) const;
+
   int aliveCount() const;
   /// The only seat left alive, or -1 when more than one remains.
   int soleSurvivor() const;

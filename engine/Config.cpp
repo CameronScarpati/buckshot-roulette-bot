@@ -60,11 +60,19 @@ RuleConfig RuleConfig::storyRound(int round) {
   config.charges = round <= 1 ? 2 : (round == 2 ? 4 : 5);
   config.healFloor = round >= 3 ? 2 : 1;
   config.itemPool = round <= 1 ? std::vector<Item>{} : basePool();
-  // Stage 1 deals nothing, stage 2 deals two per load and stage 3 deals four.
-  // The story charges, loads and deals are assumed until the stage data is
-  // extracted (docs/RULES.md, Assumptions pending extraction).
+  // Stage 1 deals nothing, stage 2 deals two per load and stage 3 deals four,
+  // as the stage data sets. The stages' fixed loads are not followed here
+  // (docs/RULES.md, Scene data and known differences, entry 2).
   config.itemsPerLoad = round <= 1 ? 0 : (round == 2 ? 2 : 4);
   config.itemsPerLoadMax = config.itemsPerLoad;
+  // Story mode deals at most two Cigarettes to a seat and eight of each other
+  // base type, which a seat's eight places already bound (RoundManager.gd
+  // 137-139, ItemManager.gd 229-232, 352-355).
+  config.itemCaps[itemIndex(Item::MagnifyingGlass)] = 8;
+  config.itemCaps[itemIndex(Item::Beer)] = 8;
+  config.itemCaps[itemIndex(Item::Cigarettes)] = 2;
+  config.itemCaps[itemIndex(Item::Handcuffs)] = 8;
+  config.itemCaps[itemIndex(Item::HandSaw)] = 8;
   config.reloadTurn = ReloadTurn::PlayerFirst;
   config.sawSurvivesReload = true;
   return config;
@@ -82,6 +90,21 @@ RuleConfig RuleConfig::doubleOrNothing(std::uint8_t charges) {
   // rounded down and at least one (RoundManager.gd 148-152), which gives these
   // seven loads, each with chance one in seven.
   config.loadTable = {{1, 1}, {1, 2}, {2, 2}, {2, 3}, {3, 3}, {3, 4}, {4, 4}};
+  // A round's loads come from five entries drawn as it begins; every load
+  // after the fifth deals the fifth entry again (RoundManager.gd 142-157, 161,
+  // 197).
+  config.repeatFifthLoad = true;
+  // The most copies of each type one seat is dealt (EndlessMode.gd 24-25,
+  // ItemManager.gd 229-232, 352-355).
+  config.itemCaps[itemIndex(Item::HandSaw)] = 3;
+  config.itemCaps[itemIndex(Item::MagnifyingGlass)] = 3;
+  config.itemCaps[itemIndex(Item::Beer)] = 2;
+  config.itemCaps[itemIndex(Item::Cigarettes)] = 1;
+  config.itemCaps[itemIndex(Item::Handcuffs)] = 1;
+  config.itemCaps[itemIndex(Item::ExpiredMedicine)] = 1;
+  config.itemCaps[itemIndex(Item::BurnerPhone)] = 1;
+  config.itemCaps[itemIndex(Item::Adrenaline)] = 2;
+  config.itemCaps[itemIndex(Item::Inverter)] = 8;
   config.reloadTurn = ReloadTurn::PlayerFirst;
   config.sawSurvivesReload = true;
   return config;

@@ -11,22 +11,31 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 option(WARNINGS_AS_ERRORS "Turn warnings into errors" OFF)
 
 add_library(bsr_warnings INTERFACE)
-target_compile_options(bsr_warnings INTERFACE
-    -Wall
-    -Wextra
-    -Wpedantic
-    -Wshadow
-    -Wconversion
-    -Wsign-conversion
-    -Wnon-virtual-dtor
-    -Woverloaded-virtual
-)
-if(WARNINGS_AS_ERRORS)
-    target_compile_options(bsr_warnings INTERFACE -Werror)
-endif()
+if(MSVC)
+    # MSVC rejects the GCC and Clang flags below, so it gets its own set and
+    # keeps its default Release optimization (/O2).
+    target_compile_options(bsr_warnings INTERFACE /W4 /permissive-)
+    if(WARNINGS_AS_ERRORS)
+        target_compile_options(bsr_warnings INTERFACE /WX)
+    endif()
+else()
+    target_compile_options(bsr_warnings INTERFACE
+        -Wall
+        -Wextra
+        -Wpedantic
+        -Wshadow
+        -Wconversion
+        -Wsign-conversion
+        -Wnon-virtual-dtor
+        -Woverloaded-virtual
+    )
+    if(WARNINGS_AS_ERRORS)
+        target_compile_options(bsr_warnings INTERFACE -Werror)
+    endif()
 
-# Release optimization flags
-set(CMAKE_CXX_FLAGS_RELEASE "-O3 -DNDEBUG")
+    # Release optimization flags
+    set(CMAKE_CXX_FLAGS_RELEASE "-O3 -DNDEBUG")
+endif()
 
 include_directories(.)
 

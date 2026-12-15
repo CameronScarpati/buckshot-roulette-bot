@@ -54,6 +54,16 @@ POOLS = {"don": POOL_DON, "story": POOL_STORY, "mp": POOL_MP}
 # middle of that range rounded up, 4.  Story mode and multiplayer deal 2.
 # --items-per-load overrides the count for every mode.
 ITEMS_PER_LOAD = {"don": 4, "story": 2, "mp": 2}
+# The most copies of each type a load deals one seat, read against the game's
+# own count for that seat: the copies it holds plus the gap a steal leaves
+# (State.gaps).  Story mode: RoundManager.gd 137-139; Double or Nothing:
+# EndlessMode.gd 24-25; both read at ItemManager.gd 229-232 and 352-355.
+# Multiplayer has none.  Mirrors RuleConfig::itemCaps.
+CAPS = {
+    "don": {SAW: 3, MG: 3, BEER: 2, CIG: 1, CUFF: 1, MED: 1, PHONE: 1, ADR: 2, INV: 8},
+    "story": {SAW: 8, MG: 8, BEER: 8, CIG: 2, CUFF: 8},
+    "mp": {},
+}
 TABLE_LIMIT = 8
 # A seat makes at most this many phone reads in one load.
 MAX_READS = 8
@@ -107,6 +117,9 @@ class State(NamedTuple):
     cuffs_used: bool         # a pair of cuffs was applied this turn
     budget: int              # remaining reload recursions
     listcigs: bool           # the Dealer's stale item list holds p1's Cigarettes
+    # (seat, item, gap) for each count the game keeps that a steal moved away
+    # from the copies the seat holds, sorted; mirrors GameState::tallyGap
+    gaps: tuple = ()
 
 
 def _fast_replace(cls):
@@ -141,6 +154,44 @@ def canonical(st: State) -> State:
         return st
     seats = tuple(s._replace(items=canon(s.items)) for s in st.seats)
     return st._replace(seats=seats, listcigs=False)
+
+
+def gap_of(st: State, seat: int, it: int) -> int:
+    for s, i, g in st.gaps:
+        if s == seat and i == it:
+            return g
+    return 0
+
+
+def spent_gaps(st: State) -> State:
+    """The counts only steer deals at a reload, so once the reload budget is
+    spent they cannot change a value and are dropped, as the engine's
+    canonical form drops them."""
+    if st.gaps and st.budget <= 0:
+        return st._replace(gaps=())
+    return st
+
+
+def bump_gap(st: State, seat: int, it: int, by: int) -> State:
+    rest = [(s, i, g) for s, i, g in st.gaps if not (s == seat and i == it)]
+    g = gap_of(st, seat, it) + by
+    if g:
+        rest.append((seat, it, g))
+    return st._replace(gaps=tuple(sorted(rest)))
+
+
+def note_steal(st: State, thief: int, it: int, mode: str) -> State:
+    """Move the game's counts as a steal does (rules::noteSteal): p1's steal
+    lowers its own count of the type (ItemInteraction.gd 97-111); p2's lowers
+    its own count of the type, keeps its Adrenaline counted
+    (DealerIntelligence.gd 237-258), and lowers p1's count only for a Hand
+    Saw (HandManager.gd 79-82)."""
+    if mode == "mp" or len(st.seats) != 2:
+        return st
+    if thief == 0:
+        return bump_gap(st, 0, it, -1)
+    st = bump_gap(bump_gap(st, 1, it, -1), 1, ADR, 1)
+    return st if it == SAW else bump_gap(st, 0, it, 1)
 
 
 def drop_item(items: tuple[int, ...], it: int, copy: int = 0) -> tuple[int, ...]:
@@ -504,6 +555,7 @@ class Solver:
         self.mode = mode
         self.mp = mode == "mp"
         self.pool = POOLS[mode]
+        self.caps = CAPS[mode]
         self.per_load = ITEMS_PER_LOAD[mode] if items_per_load is None else items_per_load
         # A sawed barrel survives a reload in the single-player modes.
         self.saw_survives = (not self.mp) if saw_survives is None else saw_survives
@@ -530,6 +582,7 @@ class Solver:
         # memoised like any other.
         if not self.dealer:
             st = canonical(st)
+        st = spent_gaps(st)
         v = self.memo.get(st)
         if v is not None:
             return v
@@ -602,7 +655,8 @@ class Solver:
 
     def reload_branches(self, st: State):
         """A fresh load: shells by the mode's distribution; items dealt in pool
-        order and appended; cuffs and skips off; p1 to move; a sawed barrel
+        order, passing over a type at its limit, and appended; cuffs and skips
+        off; p1 to move; a sawed barrel
         kept in the single-player modes; the stale-list bit untouched."""
         out = []
         for (live, blank), p in self.loads:
@@ -611,11 +665,23 @@ class Solver:
             for i, s in enumerate(st.seats):
                 items = s.items
                 if s.hp > 0:
-                    start = (i + DEAL_INDEX_BASE) % len(self.pool)
-                    for k in range(self.per_load):
+                    # The spread passes over a type at its limit.
+                    at = (i + DEAL_INDEX_BASE) % len(self.pool)
+                    for _ in range(self.per_load):
                         if len(items) >= TABLE_LIMIT:
                             break
-                        items = add_item(items, self.pool[(start + k) % len(self.pool)])
+                        dealt = False
+                        for _ in range(len(self.pool)):
+                            it = self.pool[at % len(self.pool)]
+                            at += 1
+                            cap = self.caps.get(it, 0)
+                            if cap and items.count(it) + gap_of(st, i, it) >= cap:
+                                continue
+                            items = add_item(items, it)
+                            dealt = True
+                            break
+                        if not dealt:
+                            break
                 seats.append(s._replace(items=items, cuffed=False, skipped=False))
             st2 = State(
                 seats=tuple(seats),
@@ -629,6 +695,7 @@ class Solver:
                 cuffs_used=False,
                 budget=st.budget - 1,
                 listcigs=st.listcigs,
+                gaps=st.gaps,
             )
             if st2.seats[0].hp <= 0:            # seat 1 acts first by default
                 st2 = advance(st2._replace(turn=0))
@@ -666,6 +733,7 @@ class Solver:
                     if it == ADR:
                         continue                  # Adrenaline cannot be stolen
                     base = with_seat(spent, v, items=drop_item(vs.items, it, copy))
+                    base = note_steal(base, a, it, self.mode)
                     if not self.allowed(base, a, it):
                         continue
                     text = steal_text(it, copy, named, v)
@@ -728,7 +796,7 @@ class Solver:
                 seats, rest,
                 st.live - (1 if ty == "L" else 0), st.blank - (1 if ty == "B" else 0),
                 False, st.sawed and keep_saw, st.turn, st.direction, st.cuffs_used,
-                st.budget, st.listcigs))
+                st.budget, st.listcigs, st.gaps))
             keep = (tgt == st.turn and eff == "B")
             out.append((p, finish(s2, not keep)))
         return out
@@ -779,6 +847,7 @@ class Solver:
 
     def dealer_value(self, st: State, mem: Memory) -> float:
         """Value of the rest of a Dealer turn from the start of a pass."""
+        st = spent_gaps(st)
         key = (st, mem)
         v = self.dealer_memo.get(key)
         if v is not None:
@@ -881,7 +950,8 @@ class Solver:
         if not stolen:
             return with_seat(st, DEALER, items=drop_item(st.seats[DEALER].items, it, 0))
         st = with_seat(st, DEALER, items=drop_item(st.seats[DEALER].items, ADR, 0))
-        return with_seat(st, PLAYER, items=drop_item(st.seats[PLAYER].items, it, 0))
+        st = with_seat(st, PLAYER, items=drop_item(st.seats[PLAYER].items, it, 0))
+        return note_steal(st, DEALER, it, self.mode)
 
     def dealer_coin(self, st: State):
         """CoinFlip, lines 421-431: [(probability, 0 or 1)].  The ENDLESS brain

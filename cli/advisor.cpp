@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <exception>
 #include <iomanip>
 #include <iostream>
 #include <sstream>
@@ -500,10 +501,11 @@ bool isLegal(const Session& session, const Action& action) {
 /// Take what an item use spends from the hands, for the uses whose effect is
 /// recorded here rather than by the rules: a steal spends the thief's first
 /// Adrenaline and the copy it took, any other use the copy it names.
-void pay(GameState* state, const Action& action) {
+void pay(GameState* state, const Action& action, const RuleConfig& config) {
   if (action.isSteal()) {
     state->players[state->current].hand.removeCopy(Item::Adrenaline, 0);
     state->players[action.stealFrom].hand.removeCopy(action.stolen, action.copy);
+    rules::noteSteal(state, state->current, action.stolen, config);
   } else {
     state->players[state->current].hand.removeCopy(action.item, action.copy);
   }
@@ -694,7 +696,7 @@ bool recordGlass(Session* session, const Action& action, const std::string& form
     // the type it is pinned to, which the advised seat did not see.
     const GameState before = session->state;
     session->history.push_back(point);
-    pay(&session->state, action);
+    pay(&session->state, action, session->config);
     finishEvent(session, point.state, before, action, Shell::Unknown);
     std::cout << "The chamber was inverted before anyone saw it, so the glass is recorded as "
                  "used and what it showed is left out: p"
@@ -731,7 +733,7 @@ bool recordGlass(Session* session, const Action& action, const std::string& form
   const GameState before = session->state;
   session->history.push_back(point);
   session->state = probe;
-  pay(&session->state, action);
+  pay(&session->state, action, session->config);
   if (unseen) session->narration.unseen = static_cast<std::uint8_t>(session->narration.unseen | 1u);
   finishEvent(session, point.state, before, action, Shell::Unknown);
   return true;
@@ -776,7 +778,7 @@ bool recordPhone(Session* session, const Action& action, const std::string& form
     }
     const Snapshot point = snapshot(*session);
     session->history.push_back(point);
-    pay(&session->state, action);
+    pay(&session->state, action, session->config);
     if (size >= 2) {
       UnseenRead read;
       read.seat = static_cast<std::uint8_t>(seat);
@@ -856,7 +858,7 @@ bool recordPhone(Session* session, const Action& action, const std::string& form
   const GameState before = session->state;
   session->history.push_back(point);
   session->state = probe;
-  pay(&session->state, action);
+  pay(&session->state, action, session->config);
   finishEvent(session, point.state, before, action, Shell::Unknown);
   return true;
 }
@@ -964,7 +966,7 @@ bool recordDealerInversion(Session* session, const Action& action) {
   written.chamberInverted = false;
   written.pinnedFlip = false;
   session->narration.unseen = static_cast<std::uint8_t>(session->narration.unseen & ~1u);
-  pay(&session->state, action);
+  pay(&session->state, action, session->config);
   session->history.push_back(point);
   finishEvent(session, point.state, before, action, Shell::Unknown);
   return true;
@@ -1256,7 +1258,7 @@ void printHelp() {
                           by the game's dealer script, which needs two seats,
                           story or double or nothing, and seat p1 advised.
                           opponent alone says which is in force
-    reloads <n>           how many reloads to look through (default 2)
+    reloads <n>|auto      how many reloads to look through (default 2), or auto
     rule <name> <value>   change a rule setting, as in
                           rule reload-turn keep. rules lists them all
     rules                 the rule settings and what they are set to
@@ -1346,11 +1348,13 @@ void printJson(const SolveResult& result, OpponentModel opponent) {
   std::cout << "], \"nodes\": " << result.nodes
             << ", \"truncated\": " << (result.truncated ? "true" : "false")
             << ", \"budgetReached\": " << (result.budgetReached ? "true" : "false")
-            << ", \"nodeLimitHit\": " << (result.nodeLimitHit ? "true" : "false") << "}\n";
+            << ", \"nodeLimitHit\": " << (result.nodeLimitHit ? "true" : "false")
+            << ", \"reloadsSearched\": " << result.reloadsSearched
+            << ", \"settled\": " << (result.settled ? "true" : "false") << "}\n";
 }
 
-int runOnce(const std::string& text, int seat, int reloads, long long nodeLimit,
-            const std::string& mode, bool scriptedDealer, bool asJson,
+int runOnce(const std::string& text, int seat, int reloads, bool deepen, int dealSamples,
+            long long nodeLimit, const std::string& mode, bool scriptedDealer, bool asJson,
             const std::vector<std::pair<std::string, std::string>>& ruleSettings) {
   Position position;
   std::string error;
@@ -1369,6 +1373,8 @@ int runOnce(const std::string& text, int seat, int reloads, long long nodeLimit,
   SolveOptions options;
   options.seat = seat;
   options.reloadBudget = reloads;
+  options.deepen = deepen;
+  options.dealSamples = dealSamples;
   options.nodeLimit = nodeLimit;
   if (mode == "mp" || mode == "multiplayer") {
     config = RuleConfig::multiplayer(state.playerCount, state.players[0].maxHp);
@@ -1409,9 +1415,9 @@ int runOnce(const std::string& text, int seat, int reloads, long long nodeLimit,
   return 0;
 }
 
-}  // namespace
-
-int main(int argc, char** argv) {
+// The whole command. main below only turns an escaping exception into a
+// message.
+int runAdvisor(int argc, char** argv) {
   Session session;
   std::string error;
   if (!notation::parse("p1=4/4 p2=4/4 tube=2L2B turn=p1", &session.state, &error)) {
@@ -1423,6 +1429,8 @@ int main(int argc, char** argv) {
   std::string startMode = "don";
   int startSeat = 0;
   int reloads = 2;
+  bool deepen = false;
+  int dealSamples = 0;
   long long nodeLimit = SolveOptions{}.nodeLimit;
   bool asJson = false;
   bool scriptedDealer = false;
@@ -1430,13 +1438,19 @@ int main(int argc, char** argv) {
     const std::string arg = argv[i];
     long number = 0;
     if (arg == "--help" || arg == "-h") {
-      std::cout << "advisor [--position \"<notation>\"] [--seat N] [--reloads N]\n"
+      std::cout << "advisor [--position \"<notation>\"] [--seat N] [--reloads N|auto] [--deals N]\n"
                    "        [--mode don|story1|story2|story3|mp] [--opponent solver|dealer]\n"
                    "        [--node-limit N] [--json] [rule settings, listed below]\n\n"
                    "--seat, --reloads, --mode and --opponent set the starting value of the "
                    "command\nof the same name below (seat p1, 2 reloads, don and solver by "
                    "default).\n--position answers that one position and exits; --json prints "
                    "that answer as\nJSON and needs --position.\n"
+                   "--reloads auto looks through no reloads, then one, and so on up to 6,\n"
+                   "and stops once every line ends or the best move is the one the depth\n"
+                   "before chose; a depth that runs past the node limit is dropped.\n"
+                   "--deals N averages over N deals drawn at random as the game draws them\n"
+                   "at every load past the tube (1 to 64); 0, the default, deals one fixed\n"
+                   "set from the pool.\n"
                    "--node-limit stops a search from looking further once it has met N new\n"
                    "positions (1 to 10000000000, 40000000 by default) and says so, since\n"
                    "the values it gives then may be wrong. Each new position the lines\n"
@@ -1457,8 +1471,9 @@ int main(int argc, char** argv) {
       if (!cli::nextNumber(argc, argv, &i, arg, 1, kMaxPlayers, &number)) return 2;
       startSeat = static_cast<int>(number) - 1;
     } else if (arg == "--reloads") {
-      if (!cli::nextNumber(argc, argv, &i, arg, 0, 6, &number)) return 2;
-      reloads = static_cast<int>(number);
+      if (!cli::nextReloads(argc, argv, &i, arg, &reloads, &deepen)) return 2;
+    } else if (arg == "--deals") {
+      if (!cli::nextDeals(argc, argv, &i, arg, &dealSamples)) return 2;
     } else if (arg == "--node-limit") {
       long long limit = 0;
       if (!cli::nextNumber(argc, argv, &i, arg, 1LL, 10000000000LL, &limit)) return 2;
@@ -1490,8 +1505,8 @@ int main(int argc, char** argv) {
     }
   }
   if (!startPosition.empty()) {
-    return runOnce(startPosition, startSeat, reloads, nodeLimit, startMode, scriptedDealer, asJson,
-                   ruleSettings);
+    return runOnce(startPosition, startSeat, reloads, deepen, dealSamples, nodeLimit, startMode,
+                   scriptedDealer, asJson, ruleSettings);
   }
   if (asJson) {
     std::cerr << "--json prints one answer, so it needs --position\n";
@@ -1506,6 +1521,8 @@ int main(int argc, char** argv) {
   if (!reapplySettings(&session)) return 2;
   session.options.seat = startSeat;
   session.options.reloadBudget = reloads;
+  session.options.deepen = deepen;
+  session.options.dealSamples = dealSamples;
   session.options.nodeLimit = nodeLimit;
   session.scriptedDealer = scriptedDealer;
 
@@ -1614,12 +1631,19 @@ int main(int argc, char** argv) {
       continue;
     }
     if (command == "reloads" && words.size() >= 2) {
+      if (words[1] == "auto") {
+        session.options.reloadBudget = 6;
+        session.options.deepen = true;
+        std::cout << "Looking through as many reloads as the best move needs, up to 6.\n";
+        continue;
+      }
       long budget = 0;
       if (!cli::parseWholeNumber(words[1], 0, 6, &budget)) {
-        std::cout << "Give a number of reloads between 0 and 6.\n";
+        std::cout << "Give a number of reloads between 0 and 6, or auto.\n";
         continue;
       }
       session.options.reloadBudget = static_cast<int>(budget);
+      session.options.deepen = false;
       std::cout << "Looking through " << session.options.reloadBudget << " reloads.\n";
       continue;
     }
@@ -1692,6 +1716,12 @@ int main(int argc, char** argv) {
       // phone reads and the dealer's turn memory all go with it.
       GameState next = session.state;
       rules::reloadInto(&next, probe.tube.live, probe.tube.blank, session.config);
+      // A known load number counts on, and the fifth load keeps its counts
+      // with the item count the search uses, as a reload in the search does.
+      if (session.config.repeatFifthLoad) {
+        rules::countLoad(&next, probe.tube.live, probe.tube.blank,
+                         session.config.itemsDealtPerLoad());
+      }
       session.history.push_back(snapshot(session));
       session.state = next;
       session.narration = Narration{};
@@ -1898,4 +1928,22 @@ int main(int argc, char** argv) {
     std::cout << "I do not know the command " << words[0] << ". Type help.\n";
   }
   return 0;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  // An exception that reaches here, such as std::bad_alloc from a search
+  // larger than the memory, ends the run with a message and status 1. The
+  // handlers write with fputs, which throws nothing.
+  try {
+    return runAdvisor(argc, argv);
+  } catch (const std::exception& error) {
+    std::fputs("advisor: ", stderr);
+    std::fputs(error.what(), stderr);
+    std::fputs("\n", stderr);
+  } catch (...) {
+    std::fputs("advisor: stopped by an unexpected error\n", stderr);
+  }
+  return 1;
 }

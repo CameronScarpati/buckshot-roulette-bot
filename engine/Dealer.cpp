@@ -124,10 +124,11 @@ bool conditionHolds(Item item, const GameState& state, const Memory& memory, boo
 
 /// Pay for an item: the dealer's first copy of it, or its first Adrenaline and
 /// the player's first copy (DealerIntelligence.gd lines 243-261).
-void pay(GameState* state, Item item, bool stolen) {
+void pay(GameState* state, Item item, bool stolen, const RuleConfig& config) {
   if (stolen) {
     state->players[kDealer].hand.removeCopy(Item::Adrenaline, 0);
     state->players[kPlayer].hand.removeCopy(item, 0);
+    rules::noteSteal(state, kDealer, item, config);
   } else {
     state->players[kDealer].hand.removeCopy(item, 0);
   }
@@ -166,7 +167,7 @@ void useItem(const Partial& pass, Item item, bool stolen, Reason reason, const R
     // pick of the eighth shell is not moved to the seventh (BurnerPhone.gd
     // 13-15).
     GameState paid = pass.state;
-    pay(&paid, item, stolen);
+    pay(&paid, item, stolen, config);
     const int positions = paid.tube.size() - 1;
     const double share = 1.0 / static_cast<double>(positions);
     for (int offset = 1; offset <= positions; ++offset) {
@@ -183,7 +184,7 @@ void useItem(const Partial& pass, Item item, bool stolen, Reason reason, const R
     // blank but has not seen, which a story-rules Beer can leave behind, is a
     // draw from the pool first.
     GameState paid = pass.state;
-    pay(&paid, item, stolen);
+    pay(&paid, item, stolen, config);
     for (const Resolved& seen : resolveOffset(paid, 0, kDealerMask)) {
       GameState next = seen.state;
       if (next.tube.truth[0] == Shell::Blank) next.tube.invertChamber();

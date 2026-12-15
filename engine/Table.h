@@ -124,6 +124,10 @@ class Table {
   /// The items a load draws from. The game takes the Hand Saw out of the
   /// first load of a round at 2 charges (ItemManager.gd 235-236, 357-358).
   std::vector<Item> poolFor(int loadIndex, int charges) const;
+  /// Whether load `loadIndex` (counted from 0) of a round at `charges` charges
+  /// deals no Hand Saw: the first load at two charges, outside multiplayer
+  /// (ItemManager.gd 235-236, 357-358).
+  bool sawWithheld(int loadIndex, int charges) const;
   /// Live and blank shells left, counted by the type each was loaded as. A
   /// chamber an Inverter flipped counts as what it was loaded as.
   std::pair<int, int> loadedCounts() const;
