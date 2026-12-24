@@ -1135,6 +1135,24 @@ TEST(DealerAdvisor, TheDealersTurnMemoryFollowsTheNarration) {
       << shot.output;
 }
 
+TEST(DealerAdvisor, ABeerAfterAnUnseenPhoneReadTakesTheMemoryAsFresh) {
+  // The read may have told the endless dealer what the chamber was, which would
+  // leave it aiming at itself after a Beer on a blank. Nobody else can tell, so
+  // the memory is taken as fresh and the advisor says so.
+  const std::string position = "set p1=2/2 p2=2/2[phone,beer] tube=2L2B turn=p2\n";
+  const std::string note = "its memory after the Beer is taken as fresh.\n";
+  const AdvisorRun read =
+      advisor("--reloads 0 --opponent dealer", position + "phone unseen\neject blank\nstate\n");
+  EXPECT_NE(read.output.find(note), std::string::npos) << read.output;
+  EXPECT_EQ(read.output.find("dealer="), std::string::npos) << read.output;
+
+  // Without the read there is nothing it could have worked the shell out from.
+  const AdvisorRun unread =
+      advisor("--reloads 0 --opponent dealer", position + "eject blank\nstate\n");
+  EXPECT_NE(unread.output.find("tube=2L1B turn=p2"), std::string::npos) << unread.output;
+  EXPECT_EQ(unread.output.find(note), std::string::npos) << unread.output;
+}
+
 TEST(DealerAdvisor, TheDealersSawAfterItsGlassShowsP1ALiveChamber) {
   // A dealer that saw the chamber saws only a live one (DealerIntelligence.gd
   // 181 and 203-215), so p1 learns the chamber from the saw. On two charges,
