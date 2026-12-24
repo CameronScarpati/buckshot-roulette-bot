@@ -106,7 +106,7 @@ Sweep sweep(OpponentModel opponent, int charges, int wanted, std::uint32_t seed)
   options.opponent = opponent;
   Sweep done;
   for (std::uint32_t round = 0; done.advisedToMove < wanted && round < 5000; ++round) {
-    RandomWalk walk(config, 2, charges, seed + round);
+    RandomWalk walk(config, 2, charges, seed + round, opponent == OpponentModel::Dealer);
     int fromThisRound = 0;
     while (fromThisRound < 3 && done.advisedToMove < wanted && walk.step()) {
       const GameState& state = walk.state();
