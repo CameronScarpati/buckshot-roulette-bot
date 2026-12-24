@@ -98,6 +98,10 @@ if(BUILD_TESTS)
         target_link_libraries(tests PRIVATE bsr_core bsr_warnings GTest::gtest_main)
         # Some tests run the advisor itself to check its command line.
         target_compile_definitions(tests PRIVATE BSR_ADVISOR_PATH="$<TARGET_FILE:advisor>")
+        # Others hold the solver to the independent one in tools/oracle.
+        target_compile_definitions(tests PRIVATE
+            BSR_ORACLE_DIR="${CMAKE_SOURCE_DIR}/tools/oracle"
+            BSR_ORACLE_SCRIPT="${CMAKE_SOURCE_DIR}/tests/oracle_answers.py")
         add_dependencies(tests advisor)
         gtest_discover_tests(tests)
     endif()
