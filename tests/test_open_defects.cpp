@@ -71,22 +71,6 @@ TEST(OpenDefects, DISABLED_ADealerThatBelievesTheChamberBlankActsOnIt) {
   EXPECT_NEAR(result.value, 0.5, 1e-12);
 }
 
-/// Open: every restraint comes off before a load is dealt (docs/RULES.md, "Core mechanics").
-TEST(OpenDefects, DISABLED_ALoadFreesTheRestrainedSeatThatIsToMove) {
-  RuleConfig config = RuleConfig::multiplayer(2, 1);
-  config.itemsPerLoad = 0;
-  config.itemsPerLoadMax = 0;
-  config.loadTable = {{2, 1}};
-  // p2 moves first on two live shells and a blank. It shoots p1: live, 2/3, and p1 is out. A
-  // blank leaves two live shells and p1 to move, who wins. 1/3 to p1, and p2 shooting itself
-  // would be worth 2/3 to p1.
-  const std::string position = "p1=1/1 p2=1/1 tube=0L0B turn=p2";
-  EXPECT_NEAR(solveText(position, config, OpponentModel::Optimal, 1).value, 1.0 / 3.0, 1e-12);
-  EXPECT_NEAR(solveText(position + " cuffed=p2", config, OpponentModel::Optimal, 1).value,
-              1.0 / 3.0, 1e-12)
-      << "the load takes the restraint off before p2 is asked for a move";
-}
-
 /// Open: another seat ranks its moves by what it can see (docs/RULES.md, "What is not modelled").
 TEST(OpenDefects, DISABLED_AnUnheardPhoneDoesNotShowTheOtherSeatWhatOnlyWeSaw) {
   // p2 heard shell 2, 3 or 4, a third each, and has not seen that p1 knows shell 2 is live.

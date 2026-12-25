@@ -855,7 +855,9 @@ static SolveResult solveAt(const Position& position, const RuleConfig& config,
     for (const KnowledgeBranch& branch : branches) {
       GameState start = branch.state;
       const dealer::Memory memory = memoryFor(position, start);
-      while (rules::applyPendingSkip(&start)) {
+      // A load comes before any turn and settles by its own rules whether a
+      // restrained seat is freed, so nobody is skipped on an empty tube.
+      while (!start.needsReload() && rules::applyPendingSkip(&start)) {
         if (start.roundOver()) break;
       }
       canonicalRoot(&start, options);

@@ -646,5 +646,25 @@ TEST(ExactValues, AFlipTheAdvisedSeatDidNotSeeIsWorkedOutFromTheCountsItHolds) {
   EXPECT_FALSE(glassOnlySpends("tube=2L0B"));
 }
 
+TEST(ExactValues, ALoadFreesTheRestrainedSeatThatIsToMove) {
+  RuleConfig config = RuleConfig::multiplayer(2, 1);
+  config.itemsPerLoad = 0;
+  config.itemsPerLoadMax = 0;
+  config.loadTable = {{2, 1}};
+  // p2 moves first on two live shells and a blank. It shoots p1: live, 2/3, and p1 is out. A
+  // blank leaves two live shells and p1 to move, who wins. 1/3 to p1, and p2 shooting itself
+  // would be worth 2/3 to p1.
+  const std::string position = "p1=1/1 p2=1/1 tube=0L0B turn=p2";
+  EXPECT_NEAR(solveText(position, config, optimal(1)).value, 1.0 / 3.0, 1e-12);
+  const SolveResult restrained = solveText(position + " cuffed=p2", config, optimal(1));
+  EXPECT_NEAR(restrained.value, 1.0 / 3.0, 1e-12)
+      << "the load takes the restraint off before p2 is asked for a move";
+  EXPECT_EQ(restrained.mover, 1);
+  // Under rules that keep restraints through a load, p2 loses the turn after it. p1 shoots p2:
+  // live, 2/3, wins. A blank leaves p2 two live shells and p1 is out. 2/3.
+  config.reloadClearsCuffs = false;
+  EXPECT_NEAR(solveText(position + " cuffed=p2", config, optimal(1)).value, 2.0 / 3.0, 1e-12);
+}
+
 }  // namespace
 }  // namespace bsr
