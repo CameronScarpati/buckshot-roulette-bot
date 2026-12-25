@@ -284,6 +284,12 @@ session "the dealer's pass writes the stale list" "$DEALER" \
 answer "a written memory is taken as the turn under way" \
   "p1=2/2 p2=2/2 tube=2L2B turn=p2 dealer=aim:self" "$DEALER" \
   "Its turn is taken to be under way, with dealer=aim:self."
+answer "a chamber flipped after a seat saw it is named on the board" \
+  "p1=2/2 p2=2/2 tube=1L2B turn=p1 flipped known=p2:0L" "$PLAIN" \
+  "  the chamber was inverted after a seat saw it; the tube counts it as it now fires"
+session "a flip told to a session is named on the board" "$PLAIN" \
+  "set p1=2/2[inv] p2=2/2 tube=2L2B turn=p1 known=p1:0L\nuse inv\nboard\n" \
+  "  the chamber was inverted after a seat saw it; the tube counts it as it now fires"
 answer "an inverted chamber is not a sign of the dealer's turn" \
   "p1=2/2 p2=2/2 tube=1L2B turn=p2 inverted" "$DEALER" \
   "Its turn is taken to start here."

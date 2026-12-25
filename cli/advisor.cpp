@@ -226,6 +226,9 @@ std::string memoryToken(const GameState& state, const dealer::Memory& memory) {
 /// heard and the dealer's memory part-way through its turn.
 std::string positionExtras(const Position& position) {
   std::ostringstream out;
+  if (position.state.tube.pinnedFlip) {
+    out << "  the chamber was inverted after a seat saw it; the tube counts it as it now fires\n";
+  }
   if (position.state.dealerListCigs) {
     out << "  the dealer's item list from its last pass holds p1's Cigarettes\n";
   }
