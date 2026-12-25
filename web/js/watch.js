@@ -9,7 +9,7 @@ import { pct } from './vocab.js';
 import { Log, nextDealerNote } from './log.js';
 import { renderRanking } from './ranking.js';
 import * as session from './session.js';
-import { app, fillGameSelect, readRoundForm, syncGameNote, wait, writeRoundForm } from './state.js';
+import { app, fillGameSelect, readRoundForm, syncGameNote, TYPING, wait, writeRoundForm } from './state.js';
 import { modelFromView, patchDnote, renderTable } from './table.js';
 
 const SPEEDS = {
@@ -39,6 +39,7 @@ export function createWatch({ table, panel, openInAdvise }) {
     played: null, // {ranking, id}: its last decision, kept while the Dealer moves
     rankBusy: false,
     playing: false,
+    run: 0, // the number of the newest playback loop
     busy: false,
     restoring: '',
     spent: [],
@@ -270,14 +271,17 @@ export function createWatch({ table, panel, openInAdvise }) {
     }
   }
 
+  /** Step and wait while playing. A press of Play starts a new loop, and an older one still in its wait then stops. */
   async function loop() {
     const gen = st.gen;
-    while (st.playing && gen === st.gen && app.mode === 'watch' && st.view && !st.view.over) {
+    st.run += 1;
+    const run = st.run;
+    while (st.playing && run === st.run && gen === st.gen && app.mode === 'watch' && st.view && !st.view.over) {
       await step();
-      if (!st.playing || gen !== st.gen) break;
+      if (!st.playing || run !== st.run || gen !== st.gen) break;
       await wait(speed().gap);
     }
-    if (gen === st.gen) {
+    if (run === st.run && gen === st.gen) {
       st.playing = false;
       syncControls();
     }
@@ -359,7 +363,7 @@ export function createWatch({ table, panel, openInAdvise }) {
   // P plays or pauses, S steps.
   const docKey = (e) => {
     if (app.mode !== 'watch' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
-    if (e.target.closest?.('input, select, textarea, [contenteditable], dialog')) return;
+    if (e.target.closest?.(TYPING)) return;
     const k = e.key.toLowerCase();
     if (k === 'p') {
       e.preventDefault();

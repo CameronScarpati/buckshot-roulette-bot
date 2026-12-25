@@ -6,6 +6,10 @@ export const app = {
   mode: null, // 'watch' | 'play' | 'advise'
 };
 
+/** Where a key press is typing or choosing, so it is no shortcut. A switch or a speed takes no letters. */
+export const TYPING =
+  'input:not([type="checkbox"]):not([type="radio"]), select, textarea, [contenteditable], dialog';
+
 export function reducedMotion() {
   return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 }

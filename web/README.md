@@ -144,7 +144,8 @@ the advisor's tokens: `mg`, `beer`, `cig`, `cuff`, `saw`, `phone`, `adr`, `inv` 
 every mode, checks that a seed always deals the same round and that ranking leaves a round
 alone, checks every value against the shapes above (and with `js/contract.js`), and compares
 `advise()` with the native advisor's `--json` answer. It also checks how the page reads
-positions and command lines.
+positions and command lines, and drives Watch and Play through `test/browser.mjs`, a small
+stand-in for the browser.
 
 ```sh
 cmake -B build -DCMAKE_BUILD_TYPE=Release

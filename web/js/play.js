@@ -8,7 +8,7 @@ import { chanceText, inversion, readTube } from './knowledge.js';
 import { Log, nextDealerNote } from './log.js';
 import { renderRanking } from './ranking.js';
 import * as session from './session.js';
-import { app, fillGameSelect, readRoundForm, reducedMotion, syncGameNote, wait, writeRoundForm } from './state.js';
+import { app, fillGameSelect, readRoundForm, reducedMotion, syncGameNote, TYPING, wait, writeRoundForm } from './state.js';
 import { focusIn, modelFromView, patchDnote, renderTable } from './table.js';
 import { ITEMS, esc, pct } from './vocab.js';
 
@@ -378,13 +378,16 @@ export function createPlay({ table, panel, openInAdvise }) {
   async function hint() {
     if (!myTurn() || st.hintBusy) return;
     const gen = st.gen;
+    const asked = st.view;
     st.hintBusy = true;
     render();
     try {
       const { ranking, restored } = await session.rank('play', hooks(gen));
       if (gen !== st.gen) return;
+      // A move made meanwhile leaves the position the ranking is of.
+      const left = st.view !== asked || st.busy;
       checkRestored(restored);
-      st.hint = ranking;
+      if (!left) st.hint = ranking;
     } catch (err) {
       if (gen === st.gen) log.note(`The engine stopped while ranking: ${err?.message ?? err}`);
     } finally {
@@ -469,7 +472,7 @@ export function createPlay({ table, panel, openInAdvise }) {
       }
       return;
     }
-    if (e.target.closest?.('input, select, textarea, [contenteditable], dialog')) return;
+    if (e.target.closest?.(TYPING)) return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     let done = false;
     if (/^[1-8]$/.test(k)) {

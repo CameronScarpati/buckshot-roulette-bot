@@ -9,8 +9,9 @@
 // without rankings to check that rank() leaves the round alone, checks every
 // value against the shapes the page reads (here, and again with the page's
 // own checks in web/js/contract.js), checks the errors and refusals, checks
-// what the page itself makes of positions and command lines, and compares
-// advise() at reloads 0 with the native advisor's --json answer to 1e-9.
+// what the page itself makes of positions, command lines, key presses and
+// late answers, and compares advise() at reloads 0 with the native advisor's
+// --json answer to 1e-9.
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -27,6 +28,10 @@ import {
   readPaste,
   validatePosition,
 } from '../js/notation.js';
+import { createPlay } from '../js/play.js';
+import { app } from '../js/state.js';
+import { createWatch } from '../js/watch.js';
+import { element, enterBrowser, field, panel, roundForm } from './browser.mjs';
 
 const [folder, advisor, roundsArg] = process.argv.slice(2);
 if (!folder || !advisor) {
@@ -808,6 +813,113 @@ expect(engine.newRound('story3', 9, 2, 'human').ok.seats[0].max === 5, 'story 3 
     dialog.includes('but the answer counts on the other seat knowing it.'),
     'the shell dialog says what the other seat knowing a shell does',
   );
+}
+
+// ---------------------------------------------------------------------------
+// The page's Watch and Play modes on a stand-in for the browser.
+// ---------------------------------------------------------------------------
+
+{
+  const browser = enterBrowser((method, args) => {
+    if (method === 'newRound') {
+      const [{ mode, seed, charges, seat }] = args;
+      return engine.newRound(mode, seed, charges ?? 0, seat);
+    }
+    if (method === 'act') return engine.act(args[0], args[1] ?? -1);
+    return engine[method]();
+  });
+  const GAP = 1100; // the wait between two steps at normal speed
+  const steps = () => browser.calls.filter((c) => c === 'act' || c === 'advance').length;
+  const gaps = () => browser.waits.filter((ms) => ms === GAP).length;
+  const SWITCH = field('input', 'checkbox');
+  const SPEED = field('input', 'radio');
+  const SEED = field('input', 'text');
+
+  app.mode = 'watch';
+  const watch = createWatch({
+    table: element(),
+    panel: panel({
+      '#w-form': roundForm('don', 5),
+      'input[name="w-speed"]:checked': element({ value: 'normal' }),
+    }),
+  });
+  const watched = watch.state;
+  const idle = () => Boolean(watched.view) && !watched.busy && !watched.rankBusy;
+  watch.enter();
+  expect(await browser.until(idle), 'Watch deals its round');
+  for (const [name, target] of [
+    ['a switch', SWITCH],
+    ['a speed', SPEED],
+  ]) {
+    const before = steps();
+    await browser.press('s', target);
+    expect(await browser.until(idle), 'a step in Watch ends');
+    expect(steps() === before + 1, `S steps after a click on ${name}`);
+    await browser.press('p', target);
+    expect(watched.playing, `P plays after a click on ${name}`);
+    await browser.press('p', target);
+    expect(!watched.playing, `P pauses after a click on ${name}`);
+    expect(await browser.until(idle), 'a paused step in Watch ends');
+  }
+  {
+    const before = steps();
+    await browser.press('s', SEED);
+    await browser.press('p', SEED);
+    expect(steps() === before && !watched.playing, 'S and P only type in the seed box');
+  }
+
+  // Pause and Play pressed three times each while one wait runs.
+  await browser.press('p');
+  const waited = gaps();
+  expect(await browser.until(() => gaps() > waited), 'Watch waits between its steps');
+  for (let n = 0; n < 6; n += 1) await browser.press('p');
+  expect(watched.playing, 'Watch plays on after an even number of presses');
+  const settled = steps() + 2;
+  expect(await browser.until(() => steps() >= settled), 'Watch goes on stepping');
+  const from = { steps: steps(), gaps: gaps() };
+  expect(await browser.until(() => steps() >= from.steps + 5), 'Watch takes five more steps');
+  expect(
+    gaps() - from.gaps === steps() - from.steps,
+    `Watch takes one step a wait: ${steps() - from.steps} steps, ${gaps() - from.gaps} waits`,
+  );
+  await browser.press('p');
+  const last = steps();
+  await browser.until(() => false);
+  expect(steps() === last && !watched.playing, 'Pause stops the steps');
+  watch.leave();
+
+  app.mode = 'play';
+  const board = element();
+  const play = createPlay({ table: board, panel: panel({ '#p-form': roundForm('don', 5) }) });
+  const played = play.state;
+  const myTurn = () => played.view?.toMove === 'p1' && !played.busy;
+  play.enter();
+  expect(await browser.until(myTurn), 'Play deals its round');
+  await browser.press('g', SEED);
+  await browser.press('h', SEED);
+  expect(played.sel === null && played.hint === null, 'G and H only type in the seed box');
+  await browser.press('g', SWITCH);
+  expect(played.sel?.kind === 'gun', 'G picks up the shotgun after a click on the switch');
+  await browser.press('Escape', SWITCH);
+  await browser.press('h', SWITCH);
+  expect(played.hint?.moves.length > 0, 'H gives a hint after a click on the switch');
+
+  // A move made while a hint is still being worked out.
+  const move = (item) => played.view.legal.find((m) => m.item === item && !m.from);
+  board._onAction('move', { id: move('inv').id });
+  expect(await browser.until(myTurn), 'seat 1 moves again after an Inverter');
+  expect(played.hint === null, 'a move clears the hint');
+  browser.hold();
+  await browser.press('h');
+  expect(played.hintBusy, 'the hint is being worked out');
+  board._onAction('move', { id: move('beer').id });
+  await browser.release();
+  expect(await browser.until(myTurn), 'seat 1 moves again after a Beer');
+  expect(played.hint === null && !played.hintBusy, 'a late hint stays off the next position');
+  await browser.press('h');
+  expect(played.hint?.moves.length === played.view.legal.length, 'the next hint is shown');
+  play.leave();
+  browser.leave();
 }
 
 // ---------------------------------------------------------------------------
