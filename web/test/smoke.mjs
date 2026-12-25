@@ -923,6 +923,56 @@ expect(engine.newRound('story3', 9, 2, 'human').ok.seats[0].max === 5, 'story 3 
 }
 
 // ---------------------------------------------------------------------------
+// The contrast of an answer that is out of date, which the page fades.
+// ---------------------------------------------------------------------------
+
+{
+  const css = readFileSync(new URL('../style.css', import.meta.url), 'utf8').replace(/\/\*[^]*?\*\//g, '');
+  /** The last value a top-level rule for `selector` gives `property`. */
+  const style = (selector, property) => {
+    let value = null;
+    for (const [, selectors, body] of css.matchAll(/^([^\s@}][^{}]*)\{([^}]*)\}/gm)) {
+      if (!selectors.split(',').some((s) => s.trim() === selector)) continue;
+      for (const [, name, given] of body.matchAll(/([\w-]+):\s*([^;]+);/g)) {
+        if (name === property) value = given.trim();
+      }
+    }
+    return value?.replace(/^var\((--[\w-]+)\)$/, (_, name) => style(':root', name)) ?? null;
+  };
+  const rgb = (hex) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
+  const mix = (top, under, share) => top.map((c, i) => share * c + (1 - share) * under[i]);
+  const light = (colour) => {
+    const [r, g, b] = colour.map((c) =>
+      c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4,
+    );
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const contrast = (a, b) => {
+    const [dark, bright] = [light(a), light(b)].sort((x, y) => x - y);
+    return (bright + 0.05) / (dark + 0.05);
+  };
+  const share = Number(style('.rank__list.is-stale', 'opacity'));
+  expect(share > 0 && share < 1, `an answer out of date is faded: ${share}`);
+  // The card runs from the one colour to the other, top to bottom.
+  for (const card of [style(':root', '--card-2'), style(':root', '--card')].map(rgb)) {
+    for (const [selector, own] of [
+      ['body', false], // the name of a move
+      ['.rank__val', false],
+      ['.rank__item.is-best .rank__val', false],
+      ['.rank__gap', false],
+      ['.rank__item.is-best .rank__gap', false],
+      ['.tag--best', true],
+      ['.tag--plays', true],
+      ['.tag--played', true],
+    ]) {
+      const under = own ? mix(rgb(style(selector, 'background')), card, share) : card;
+      const ratio = contrast(mix(rgb(style(selector, 'color')), card, share), under);
+      expect(ratio >= 4.5, `${selector} in an answer out of date is at ${ratio.toFixed(2)} to 1`);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
 // advise() against the native advisor.
 // ---------------------------------------------------------------------------
 
