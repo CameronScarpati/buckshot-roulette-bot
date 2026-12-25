@@ -17,6 +17,7 @@ import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 
 import * as page from '../js/contract.js';
+import { formatNotation, parseNotation } from '../js/notation.js';
 
 const [folder, advisor, roundsArg] = process.argv.slice(2);
 if (!folder || !advisor) {
@@ -650,6 +651,45 @@ expect(engine.newRound('story3', 9, 2, 'human').ok.seats[0].max === 5, 'story 3 
   const light = engine.advise('p1=3/4 p2=3/4 tube=2L2B turn=p1', 'solver', 1).ok;
   expect(light.refused === null && light.stopped === null, 'advise within the node limit');
   for (const r of [deep, bad, ranking, cuffed, heavy, light]) checkRanking(r, null);
+}
+
+// ---------------------------------------------------------------------------
+// The page's own reader of positions, against the engine's.
+// ---------------------------------------------------------------------------
+
+{
+  const INVERTED =
+    'A chamber a seat has seen cannot also be marked inverted. Name the type it fires as and clear Inverted.';
+  const unclosed = (seat) => `The item list of ${seat} is not closed. End it with ], as in ${seat}=4/4[saw,beer].`;
+  const refusedTexts = [
+    ['p1=4/4 p2=4/4 tube=2L3B turn=p1 inverted flipped known=p1:0L', INVERTED],
+    ['p1=4/4 p2=4/4 tube=2L3B turn=p1 inverted known=p2:0B', INVERTED],
+    ['p1=4/4[saw p2=4/4 tube=2L3B turn=p1', unclosed('p1')],
+    ['p1=4/4[saw p2=4/4[mg] tube=2L3B turn=p1', unclosed('p1')],
+    ['p1=4/4 p2=4/4[ tube=2L3B turn=p1', unclosed('p2')],
+    ['p1=4/4 tube=2L3B turn=p1 p2=4/4[saw,beer', unclosed('p2')],
+  ];
+  for (const [text, why] of refusedTexts) {
+    const read = parseNotation(text);
+    expect(!read.ok, `the page refuses ${text}`);
+    expect(
+      read.errors.length === 1 && read.errors[0] === why,
+      `the page says why it refuses ${text}: ${read.errors.join(' ')}`,
+    );
+    voice(why, 'a refusal by the page');
+    const ranking = engine.advise(text, 'solver', 0).ok;
+    expect(/^The position cannot be used: /.test(ranking.refused), `the engine refuses ${text}`);
+  }
+  for (const text of [
+    'p1=4/4[saw,beer] p2=4/4 tube=2L3B turn=p1 inverted',
+    'p1=4/4 p2=4/4[mg] tube=2L3B turn=p1 inverted known=p1:1L',
+    'p1=4/4 p2=4/4 tube=2L3B turn=p1 flipped known=p1:0L',
+  ]) {
+    const read = parseNotation(text);
+    expect(read.ok && formatNotation(read.pos) === text, `the page reads ${text} back`);
+    expect(engine.advise(text, 'solver', 0).ok.refused === null, `the engine reads ${text}`);
+  }
+  expect(parseNotation('p1=4/4[saw, beer] p2=4/4[] tube=2L3B').ok, 'the page reads a spaced list');
 }
 
 // ---------------------------------------------------------------------------

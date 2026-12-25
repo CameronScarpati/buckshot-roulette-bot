@@ -53,6 +53,9 @@ function chamberSeen(pos) {
   return Boolean(pos.known.p1[0] || pos.known.p2[0]);
 }
 
+const SEEN_AND_INVERTED =
+  'A chamber a seat has seen cannot also be marked inverted. Name the type it fires as and clear Inverted.';
+
 /** A seat's tray with its items packed from slot 1, in the same order. */
 export function packTray(items) {
   const held = items.filter(Boolean);
@@ -66,8 +69,9 @@ export function parseNotation(text) {
   pos.blank = 0;
   const errors = [];
   const given = { p1: false, p2: false, tube: false, turn: false, dir: false, dealer: false, phonedp1: false, phonedp2: false };
-  // Allow spaces inside item brackets: "[saw, beer]".
-  const src = String(text ?? '').replace(/\[[^\]]*\]/g, (m) => m.replace(/\s+/g, ''));
+  // Allow spaces inside item brackets: "[saw, beer]". A list that never closes
+  // stops at the next one, so that only its own seat is refused.
+  const src = String(text ?? '').replace(/\[[^[\]]*\]/g, (m) => m.replace(/\s+/g, ''));
   const tokens = src.trim().split(/\s+/).filter(Boolean);
   if (tokens.length === 0) return { ok: false, errors: ['The position is empty.'], pos };
   const knownTokens = [];
@@ -89,7 +93,11 @@ export function parseNotation(text) {
         continue;
       }
       given[key] = true;
-      const m = /^(\d+)(?:\/(\d+))?(?:\[([^\]]*)\]?)?$/.exec(value);
+      const m = /^(\d+)(?:\/(\d+))?(?:\[([^\]]*)\])?$/.exec(value);
+      if (!m && /^[^\]]*\[[^\]]*$/.test(value)) {
+        errors.push(`The item list of ${key} is not closed. End it with ], as in ${key}=4/4[saw,beer].`);
+        continue;
+      }
       if (!m) {
         errors.push(`Charges must look like ${key}=3/4, not "${raw}".`);
         continue;
@@ -216,6 +224,7 @@ export function parseNotation(text) {
       pos.known[seat][off] = kind;
     }
   }
+  if (pos.inverted && chamberSeen(pos)) errors.push(SEEN_AND_INVERTED);
   if (pos.flipped && !chamberSeen(pos)) {
     errors.push('flipped is for a chamber a seat has seen, as in known=p2:0L. Write inverted for one nobody has seen.');
   }
@@ -390,7 +399,7 @@ export function validatePosition(pos) {
   if (knownLive > pos.live) out.push('More shells are marked live than the tube holds.');
   if (knownBlank > pos.blank) out.push('More shells are marked blank than the tube holds.');
   if (pos.inverted && merged[0]) {
-    out.push('A chamber a seat has seen cannot also be marked inverted. Name the type it fires as and clear Inverted.');
+    out.push(SEEN_AND_INVERTED);
   }
   if (pos.cuffed && pos.cuffed === pos.turn) out.push('The seat to move cannot be handcuffed.');
   if (pos.cuffed && pos.cuffed === pos.skipped) out.push('A seat cannot be cuffed and owed a turn at once.');
