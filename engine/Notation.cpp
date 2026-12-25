@@ -292,6 +292,18 @@ bool parseText(const std::string& text, bool whole, Position* position, std::str
   IndexedArray<bool, kMaxPlayers> phonedGiven{};
   std::vector<UnseenRead> reads;
 
+  // A comma only ever stands between two entries of a list, so one beside
+  // anything but a letter or a digit has lost an entry.
+  const auto entryAt = [&text](std::size_t i) {
+    return i < text.size() && std::isalnum(static_cast<unsigned char>(text[i])) != 0;
+  };
+  for (std::size_t i = 0; i < text.size(); ++i) {
+    if (text[i] == ',' && (i == 0 || !entryAt(i - 1) || !entryAt(i + 1))) {
+      *error = "a comma goes between two entries of a list, as in p1=2/4[saw,beer]";
+      return false;
+    }
+  }
+
   for (const std::string& rawToken : split(text, ' ')) {
     const std::string token = lower(rawToken);
     const std::size_t eq = token.find('=');
