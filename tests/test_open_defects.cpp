@@ -33,23 +33,6 @@ SolveResult solveText(const std::string& text, const RuleConfig& config, Opponen
   return solve(parse(text), config, options(opponent, reloads));
 }
 
-/// Open: another seat ranks its moves by what it can see (docs/RULES.md, "What is not modelled").
-TEST(OpenDefects, DISABLED_AnUnheardPhoneDoesNotShowTheOtherSeatWhatOnlyWeSaw) {
-  // p2 heard shell 2, 3 or 4, a third each, and has not seen that p1 knows shell 2 is live.
-  // What each move is worth to p1 from what p2 knows, by tools/oracle/oracle.py:
-  //   p2 heard          shoot self   use Cigarettes   shoot p1
-  //   shell 2, live     0.4          0.4              0.6
-  //   shell 3, blank    0.55         0.4667           0.5
-  //   shell 4, blank    0.55         0.4667           0.5
-  // The Cigarettes are never behind another move and lead outright in two of the three.
-  const SolveResult result =
-      solveText("p1=3/4 p2=2/4[cig] tube=1L3B turn=p2 known=p1:1L phoned=p2@4",
-                RuleConfig::doubleOrNothing(4), OpponentModel::Optimal, 0);
-  ASSERT_EQ(result.mover, 1);
-  ASSERT_FALSE(result.ranked.empty());
-  EXPECT_EQ(result.ranked.front().action.describe(result.mover), "use Cigarettes");
-}
-
 /// Open: a seat picks evenly between moves that look alike (docs/RULES.md, "What is not modelled").
 TEST(OpenDefects, DISABLED_MovesTheOtherSeatCannotTellApartAreATie) {
   // p2 sees one live shell and one blank and no more. Shooting p1 wins on a live chamber and

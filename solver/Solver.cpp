@@ -931,7 +931,12 @@ static SolveResult solveAt(const Position& position, const RuleConfig& config,
   // belongs to whoever is holding the gun, and when that is an opponent it has
   // to rank its moves by what it can see rather than by what we have seen.
   const bool mine = static_cast<int>(first.current) == options.seat;
-  const bool hidden = !mine && hasHiddenShell(first, first.current);
+  // What a mover has not seen differs from start to start: an unheard phone may
+  // have named the very shell we know, or another one.
+  const bool hidden =
+      !mine && std::any_of(starts.begin(), starts.end(), [](const GameState& start) {
+        return hasHiddenShell(start, start.current);
+      });
   std::vector<GameState> seen;
   if (hidden) {
     for (const GameState& start : starts) seen.push_back(blindedTo(start, start.current));
