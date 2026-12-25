@@ -150,6 +150,11 @@ function checkMove(move, view, where) {
   }
 }
 
+/** The shells a notation says `seat` has seen, as 0L or 2B. */
+function knownFacts(notation, seat) {
+  return new RegExp(` known=${seat}:(\\S+)`).exec(notation)?.[1].split(',') ?? [];
+}
+
 function checkView(view) {
   if (!isObj(view)) {
     expect(false, 'the view is not an object');
@@ -237,6 +242,19 @@ function checkView(view) {
   expect(
     written.ok && formatNotation(written.pos) === view.notation,
     `the page reads ${view.notation} back: ${written.errors.join(' ')}`,
+  );
+  // The notation is what seat 1 can tell: every shell it has seen, and of the
+  // other seat's knowledge only the shells seat 1 has seen as well.
+  const seenBySeat1 = tube.shells
+    .filter((shell) => shell.knownBy.includes('p1'))
+    .map((shell) => `${shell.offset}${shell.known === 'live' ? 'L' : 'B'}`);
+  expect(
+    knownFacts(view.notation, 'p1').join() === seenBySeat1.join(),
+    `the notation gives what seat 1 has seen: ${view.notation}`,
+  );
+  expect(
+    knownFacts(view.notation, 'p2').every((fact) => seenBySeat1.includes(fact)),
+    `the notation keeps to what seat 1 has seen: ${view.notation}`,
   );
   expect([null, 'p1', 'p2'].includes(view.toMove), `view.toMove is ${view.toMove}`);
   expect(typeof view.over === 'boolean', 'view.over');
@@ -619,6 +637,17 @@ expect(engine.newRound('story3', 9, 2, 'human').ok.seats[0].max === 5, 'story 3 
     checkStep(played, view);
     expect(played.view.seats[0].items[item.slot] === null, 'the move empties the slot it names');
   }
+  // Seed 5 deals seat 1 two Inverters side by side, which are one move, and
+  // the slot given with it says which of them goes.
+  view = engine.newRound('don', 5, 0, 'human').ok;
+  view = engine.advance().ok.view;
+  const inverter = view.legal.find((m) => m.item === 'inv' && m.from === undefined);
+  const other = view.seats[0].items.lastIndexOf('inv');
+  expect(inverter !== undefined && other !== inverter.slot, 'seed 5 deals seat 1 two Inverters');
+  const spent = engine.act(inverter.id, other).ok;
+  checkStep(spent, view);
+  expect(spent.view.seats[0].items[other] === null, 'the move empties the slot it is given');
+  expect(spent.view.seats[0].items[inverter.slot] === 'inv', 'the move leaves its own slot');
   // Shoot the Dealer until it is the Dealer's turn, then ask for a ranking.
   for (let n = 0; n < 40; n += 1) {
     const current = engine.advance();
