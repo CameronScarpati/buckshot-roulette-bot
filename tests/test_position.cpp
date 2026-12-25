@@ -179,6 +179,15 @@ TEST(Position, TheMemoryIsCheckedAgainstTheBrain) {
   EXPECT_FALSE(dealer::validateMemory(believes, dealer::Brain::Endless, &error));
   EXPECT_EQ(error, "dealer=believes:B happens only in story mode");
 
+  // The belief is about the shell before this one, so it stays a belief beside a
+  // blank the dealer has seen, and is printed as one.
+  const std::string beside = "p1=2/2 p2=2/2 tube=2L2B turn=p2 known=p2:0B dealer=believes:B";
+  const Position both = parseOk(beside);
+  EXPECT_TRUE(dealer::validateMemory(both, dealer::Brain::Story, &error)) << error;
+  EXPECT_FALSE(dealer::validateMemory(both, dealer::Brain::Endless, &error));
+  EXPECT_EQ(error, "dealer=believes:B happens only in story mode");
+  EXPECT_EQ(notation::printPosition(both), beside);
+
   const Position self = parseOk("p1=2/2 p2=2/2 tube=2L2B turn=p2 dealer=aim:self");
   EXPECT_TRUE(dealer::validateMemory(self, dealer::Brain::Endless, &error)) << error;
   EXPECT_FALSE(dealer::validateMemory(self, dealer::Brain::Story, &error));

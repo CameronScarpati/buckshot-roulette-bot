@@ -111,7 +111,7 @@ Advising seat p1, to move: p1
 ### The notation
 
 ```
-p1=3/4[saw,beer] p2=2/4[mg] tube=2L3B turn=p1 cuffed=p2 sawed inverted known=p1:0L,2B dir=ccw
+p1=3/4[saw,beer] p2=2/4[mg] tube=2L3B turn=p1 cuffed=p2 sawed flipped known=p1:0L,2B dir=ccw
 ```
 
 | Token | Meaning |
@@ -289,8 +289,9 @@ Two options change what the search does past the load in the tube. Neither is on
 - `--deals N` deals the items at a reload the way the game does: every type in the pool is
   equally likely, and the count is spread evenly over its range, 2 to 5 in Double or Nothing.
   Every load the search looks through is paired with N such deals, and the answer averages over
-  them. The N deals come from a fixed seed, so every position at one depth meets the same ones
-  and two moves are compared over the same futures. An average over N deals is an estimate, and
+  them. The N deals come from a fixed seed, so every position at one depth meets the same ones,
+  as far as the types each hand may still be dealt allow, and two moves are compared over the
+  same futures. An average over N deals is an estimate, and
   each deal multiplies the work past a reload, so a multiple of four, which gives each count of
   2 to 5 the same weight, is the sensible choice.
 
@@ -476,7 +477,8 @@ there would be the other mistake, because it would price the position against an
 ignorant as you are. The search instead splits the position into the ways that shell could
 have fallen, weighted by what you cannot account for, and solves each one against a seat that
 knows which it is in. What you are shown is the average, and the answer is identical whichever
-type the position names for a shell you did not see.
+type the position names for a shell you did not see (for a `flipped` chamber, with the `tube=`
+counts that go with that type).
 
 **The opponent model is stated, because the word optimal means nothing without one.** By
 default the other seat plays to minimise your chance of surviving the round, and it chooses
@@ -603,7 +605,7 @@ seat, 380,991 at 3 and 1,811,191 at 4, the count it deals in Double or Nothing.
 |---|---|
 | Unit tests | Tube arithmetic, every rule transition with its probability mass, the notation round trip |
 | Golden values | Solver values pinned to positions worked out by hand, with the arithmetic in the test |
-| Invariance | A shell the advised seat never saw must give the same answer whichever type the position names it, so naming it live and naming it blank are compared directly |
+| Invariance | A shell the advised seat never saw must give the same answer whichever type the position names it (for a `flipped` chamber, with the `tube=` counts that go with that type), so naming it live and naming it blank are compared directly |
 | Differential | An independently written Python solver in `tools/oracle/`, compared move by move over fixed and random positions by `tools/compare_solvers.py`, against both the minimising opponent and the scripted dealer |
 | Determinism | The same seed replays the same batch and the same round against the dealer byte for byte, the same position gives the same answer, a seeded batch is pinned to a band, and every Double or Nothing load against the dealer is one the game's script can draw, by `tools/check_play.sh` |
 | Sanitizers | The suite under the address and undefined behaviour sanitizers in CI |

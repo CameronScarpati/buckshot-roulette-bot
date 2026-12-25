@@ -271,6 +271,30 @@ session "p1 flips the live chamber the dealer's Inverter wrote" "$DEALER" \
 session "the dealer's Inverter keeps a live chamber it believed blank" "$STORY" \
   "set p1=2/2 p2=2/2[mg,beer,inv] tube=2L2B turn=p2 known=p1:1L\nmg blank\neject blank\nuse inv\nstate\n" \
   "p1=2/2 p2=2/2 tube=2L1B turn=p2 known=p1:0L known=p2:0L dealer=seen"
+# The model line names the charges of the round on the table.
+session "the model line names a round of two charges" "$PLAIN" \
+  "set p1=2/2 p2=2/2 tube=1L1B turn=p1\nadvise\nrule item-limit 5\n" \
+  "~Model: double or nothing, 2 charges" "~double or nothing, 2 charges, 2 to 5 items"
+session "undo brings back the charges of the round before" "$PLAIN" \
+  "set p1=4/4 p2=4/4 tube=1L1B turn=p1\nset p1=2/2 p2=2/2 tube=1L1B turn=p1\nadvise\nundo\nadvise\n" \
+  "~Model: double or nothing, 2 charges" "~Model: double or nothing, 4 charges"
+
+# An inversion typed by hand moves the memory of a chamber the dealer knew.
+session "a flip the dealer can follow turns its memory" "$PLAIN --seat 2" \
+  "set p1=2/2 p2=2/2[beer] tube=2L2B turn=p2 known=p2:0B dealer=seen,med\ninvert\nstate\n" \
+  "p1=2/2 p2=2/2[beer] tube=3L1B turn=p2 flipped known=p2:0L dealer=seen,med"
+session "a flip the dealer cannot follow leaves only its medicine" "$DEALER" \
+  "set p1=2/2 p2=2/3[mg,med] tube=2L2B turn=p2\nuse med ok\nmg unseen\ninvert\nstate\nadvise\n" \
+  "p1=2/2 p2=3/3 tube=2L2B turn=p2 inverted dealer=med" \
+  "~Your chance of being the last player standing"
+session "a flip of a chamber p1 knows too turns the dealer's memory" "$DEALER" \
+  "set p1=2/2 p2=2/2 tube=2L2B turn=p2 known=p1:0L known=p2:0L dealer=seen\ninvert\nstate\nadvise\n" \
+  "p1=2/2 p2=2/2 tube=1L3B turn=p2 flipped known=p1:0B known=p2:0B dealer=seen" \
+  "~Your chance of being the last player standing"
+session "a flip leaves a belief left by a Beer" "$PLAIN --seat 2 --mode story2" \
+  "set p1=2/2 p2=2/2 tube=2L2B turn=p2 known=p2:0B dealer=believes:B\nstate\ninvert\nstate\n" \
+  "p1=2/2 p2=2/2 tube=2L2B turn=p2 known=p2:0B dealer=believes:B" \
+  "p1=2/2 p2=2/2 tube=3L1B turn=p2 flipped known=p2:0L dealer=believes:B"
 session "an Inverter on a chamber nobody saw is refused" "$STORY" \
   "set p1=2/2 p2=2/2[mg,beer,inv] tube=2L2B turn=p2\nmg blank\neject blank\nuse inv\nstate\n" \
   "~The advisor cannot follow that." \

@@ -70,6 +70,7 @@ void learnChamber(const GameState& state, Memory* memory) {
   memory->knows = true;
   memory->known = state.tube.truth[0];
   memory->target = memory->known == Shell::Live ? Target::Player : Target::Self;
+  memory->believed = false;
 }
 
 /// The script's coin, `CoinFlip` (DealerIntelligence.gd lines 421-431), as
@@ -191,6 +192,7 @@ void useItem(const Partial& pass, Item item, bool stolen, Reason reason, const R
       Memory memory = pass.memory;
       memory.known = Shell::Live;
       memory.target = Target::Player;
+      memory.believed = false;
       out->push_back(
           itemBranch(pass.probability * seen.probability, next, memory, item, stolen, reason));
     }
@@ -214,6 +216,8 @@ void useItem(const Partial& pass, Item item, bool stolen, Reason reason, const R
         if (brain == Brain::Endless) {
           memory.knows = false;
           memory.known = Shell::Unknown;
+        } else {
+          memory.believed = memory.knows;
         }
         break;
       default:
@@ -325,7 +329,7 @@ const char* brainName(Brain brain) {
 
 bool Memory::operator==(const Memory& other) const {
   return knows == other.knows && known == other.known && target == other.target &&
-         usedMedicine == other.usedMedicine;
+         usedMedicine == other.usedMedicine && believed == other.believed;
 }
 
 bool listCigsAfterPass(const GameState& before, const GameState& after) {
@@ -353,9 +357,8 @@ bool checkMemory(const Position& position, std::string* error) {
     *error = "a cuffed seat cannot be in the middle of its turn";
     return false;
   }
-  const bool sawLive = state.tube.knows(kDealer, 0) && state.tube.truth[0] == Shell::Live;
-  if (memory.knows &&
-      (memory.known == Shell::Unknown || (memory.known == Shell::Live && !sawLive))) {
+  const bool sawKnown = state.tube.knows(kDealer, 0) && state.tube.truth[0] == memory.known;
+  if (memory.knows && !memory.believed && (memory.known == Shell::Unknown || !sawKnown)) {
     *error = "dealer=seen needs known=p2:0L or known=p2:0B";
     return false;
   }
@@ -363,7 +366,9 @@ bool checkMemory(const Position& position, std::string* error) {
   // seen (or believed) blank with the matching target, a target left by an
   // endless Beer or by the saw coin, or no target at all.
   const bool matchesACore =
-      memory.knows
+      memory.believed
+          ? memory.knows && memory.known == Shell::Blank && memory.target == Target::Self
+      : memory.knows
           ? (memory.target == (memory.known == Shell::Live ? Target::Player : Target::Self))
           : memory.known == Shell::Unknown;
   if (!matchesACore) {
@@ -388,9 +393,7 @@ bool checkMemory(const Position& position, std::string* error) {
 bool validateMemory(const Position& position, Brain brain, std::string* error) {
   if (!checkMemory(position, error)) return false;
   const Memory& memory = position.dealerMemory;
-  const Tube& tube = position.state.tube;
-  const bool sawBlank = tube.knows(kDealer, 0) && tube.truth[0] == Shell::Blank;
-  if (brain == Brain::Endless && memory.knows && memory.known == Shell::Blank && !sawBlank) {
+  if (brain == Brain::Endless && memory.believed) {
     *error = "dealer=believes:B happens only in story mode";
     return false;
   }

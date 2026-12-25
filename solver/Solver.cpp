@@ -50,7 +50,8 @@ struct DealerHash {
     const dealer::Memory& memory = key.memory;
     const std::size_t packed =
         (memory.knows ? 1u : 0u) | static_cast<std::size_t>(memory.known) << 1u |
-        static_cast<std::size_t>(memory.target) << 3u | (memory.usedMedicine ? 1u : 0u) << 5u;
+        static_cast<std::size_t>(memory.target) << 3u | (memory.usedMedicine ? 1u : 0u) << 5u |
+        (memory.believed ? 1u : 0u) << 6u;
     h ^= packed + 0x9e3779b97f4a7c15ULL + (h << 6) + (h >> 2);
     return h;
   }
@@ -528,8 +529,8 @@ SpendReason spendReason(const GameState& state, int mover, const Action& action,
     }
   }
   // A deal stops at the table limit (ItemManager.gd 258, 279, 346-347).
-  if (reloadBudget > 0 && config.itemsDealtPerLoad() > 0 &&
-      state.players[mover].hand.size() >= config.itemLimit) {
+  if (reloadBudget > 0 &&
+      state.players[mover].hand.size() + config.itemsDealtPerLoad() > config.itemLimit) {
     return SpendReason::Room;
   }
   return SpendReason::None;
@@ -554,9 +555,15 @@ bool dealerSupported(const GameState& state, const RuleConfig& config, const Sol
   return true;
 }
 
-std::string describeAssumptions(const RuleConfig& config, const SolveOptions& options) {
+std::string describeAssumptions(const RuleConfig& config, const SolveOptions& options,
+                                const GameState* state) {
   std::ostringstream out;
-  std::string model = config.describe();
+  RuleConfig used = config;
+  if (state != nullptr && rules::repeatsFifth(*state, config)) {
+    used.itemsPerLoad = state->fifthItems;
+    used.itemsPerLoadMax = state->fifthItems;
+  }
+  std::string model = used.describe();
   if (options.dealSamples > 0) {
     // The count is drawn, not held at one value, when the deals are drawn.
     const std::string held = ", modelled at ";
@@ -590,9 +597,12 @@ std::string describeAssumptions(const RuleConfig& config, const SolveOptions& op
       << options.reloadBudget << " reload" << (options.reloadBudget == 1 ? "" : "s")
       << " and scores a round still going past that by each seat's share of the charges left; ";
   if (options.dealSamples > 0) {
-    out << "a reload deals items at random as the game does, with the count spread evenly over "
-           "its range, and the answer averages over "
-        << options.dealSamples << " such deal" << (options.dealSamples == 1 ? "" : "s")
+    out << "a reload deals items at random as the game does"
+        << (used.itemsPerLoadMax > used.itemsPerLoad
+                ? ", with the count spread evenly over its range"
+                : "")
+        << ", and the answer averages over " << options.dealSamples << " such deal"
+        << (options.dealSamples == 1 ? "" : "s")
         << " for each load, so it carries sampling error; ";
   } else {
     const bool capped = std::any_of(config.itemCaps.begin(), config.itemCaps.end(),
@@ -728,13 +738,11 @@ std::string refusalFor(const Position& position, const RuleConfig& config,
 }
 
 /// Whether the dealer's memory says it has seen the chamber. The memory then
-/// follows the chamber into every way it could have fallen. A memory that names
-/// another type than the chamber the dealer has seen is a belief left from the
-/// shell before it, which stays what it is however the chamber fell.
+/// follows the chamber into every way it could have fallen. A belief left from
+/// the shell before it stays what it is however the chamber fell.
 bool dealerSawChamber(const Position& position) {
-  const Tube& tube = position.state.tube;
-  return position.dealerMemory.knows && tube.knows(kDealerSeat, 0) &&
-         position.dealerMemory.known == tube.truth[0];
+  return position.dealerMemory.knows && !position.dealerMemory.believed &&
+         position.state.tube.knows(kDealerSeat, 0);
 }
 
 /// The memory the dealer's turn goes on with in one root start.
@@ -801,7 +809,7 @@ static SolveResult solveAt(const Position& position, const RuleConfig& config,
                            const SolveOptions& options) {
   const GameState& state = position.state;
   SolveResult result;
-  result.assumptions = describeAssumptions(config, options);
+  result.assumptions = describeAssumptions(config, options, &state);
   if (options.seat < 0 || options.seat >= state.playerCount) {
     // Nothing sensible can be said about a seat that is not at the table, and
     // the value would otherwise be read from past the end of the seats.

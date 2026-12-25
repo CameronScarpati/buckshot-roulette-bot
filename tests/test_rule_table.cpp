@@ -196,6 +196,14 @@ TEST(RuleTable, AMultiplayerLoadKeepsTheTurnReleasesJammersAndSkipsTheDead) {
     EXPECT_EQ(load.state.players[2].itemCount(), 2);
     EXPECT_EQ(load.state.players[3].itemCount(), 2);
   }
+
+  // Told to start from the first seat, a load passes over it once it is dead.
+  RuleConfig first = RuleConfig::multiplayer(3, 2);
+  first.reloadTurn = ReloadTurn::PlayerFirst;
+  const std::vector<Outcome> passed =
+      rules::reloadOutcomes(parse("p1=0/2 p2=2/2 p3=2/2 tube=0L0B turn=p3"), first, true);
+  ASSERT_FALSE(passed.empty());
+  for (const Outcome& load : passed) EXPECT_EQ(load.state.current, 1);
 }
 
 TEST(RuleTable, AFiredShellIsPublic) {
@@ -375,6 +383,8 @@ TEST(RuleTable, EachItemOfTheScanWaitsForItsCondition) {
       {"p1=2/4 p2=4/4[med] tube=2L2B turn=p2", fresh, "shot"},
       {"p1=2/4 p2=1/4[med] tube=2L2B turn=p2", fresh, "shot"},
       {"p1=2/4 p2=2/4[med] tube=2L2B turn=p2", dosed, "shot"},
+      {"p1=2/4 p2=2/4[med,cig] tube=2L2B turn=p2", fresh, "cig"},
+      {"p1=2/4[cig] p2=2/4[med] tube=2L2B turn=p2 listcigs", fresh, "shot"},
       {"p1=2/4 p2=4/4[beer] tube=2L2B turn=p2", fresh, "beer"},
       {"p1=2/4 p2=4/4[beer] tube=2L2B turn=p2" + sawBlank, blank, "beer"},
       {"p1=2/4 p2=4/4[beer] tube=2L2B turn=p2" + sawLive, live, "shot"},
@@ -455,16 +465,35 @@ TEST(RuleTable, TheOtherSeatSpendsInformationItemsOnlyWhenAllowed) {
 TEST(RuleTable, SpendingAnItemForNothingHasTwoReasons) {
   const RuleConfig config = RuleConfig::doubleOrNothing();
   const Action smoke = Action::use(Item::Cigarettes);
-  const std::string seven = "beer,beer,mg,mg,saw,saw,saw";
+  const std::string four = "beer,beer,mg,mg";
+  const std::string seven = four + ",saw,saw,saw";
   const GameState full = parse("p1=4/4[cig," + seven + "] p2=4/4 tube=1L1B turn=p1");
   const GameState room = parse("p1=4/4[" + seven + "] p2=4/4 tube=1L1B turn=p1");
+  const GameState fits = parse("p1=4/4[" + four + "] p2=4/4 tube=1L1B turn=p1");
   const GameState thief = parse("p1=4/4[cig] p2=4/4[adr] tube=1L1B turn=p1");
   EXPECT_EQ(spendReason(thief, 0, smoke, config, 0), SpendReason::Adrenaline);
   EXPECT_EQ(spendReason(thief, 0, Action::adrenalineAlone(0), config, 0), SpendReason::None)
       << "an Adrenaline cannot be taken";
   EXPECT_EQ(spendReason(full, 0, smoke, config, 1), SpendReason::Room);
   EXPECT_EQ(spendReason(full, 0, smoke, config, 0), SpendReason::None) << "no deal is looked at";
-  EXPECT_EQ(spendReason(room, 0, smoke, config, 1), SpendReason::None);
+  EXPECT_EQ(spendReason(room, 0, smoke, config, 1), SpendReason::Room)
+      << "a deal of four does not fit beside seven";
+  EXPECT_EQ(spendReason(fits, 0, smoke, config, 1), SpendReason::None)
+      << "a deal of four fits beside four";
+}
+
+TEST(RuleTable, FromTheFifthLoadTheAnswerNamesTheItemCountThatRepeats) {
+  const RuleConfig config = RuleConfig::doubleOrNothing();
+  const GameState fifth = parse("p1=2/4 p2=2/4 tube=1L1B turn=p1 load=5:1L1B:2");
+  for (const int samples : {0, 4}) {
+    SolveOptions options;
+    options.reloadBudget = 1;
+    options.dealSamples = samples;
+    const std::string text = solve(fifth, config, options).assumptions;
+    EXPECT_NE(text.find(", 2 items dealt per load,"), std::string::npos) << text;
+    EXPECT_EQ(text.find("2 to 5"), std::string::npos) << text;
+    EXPECT_EQ(text.find("spread evenly"), std::string::npos) << text;
+  }
 }
 
 TEST(RuleTable, TheAnswerNamesItsApproximationsInTheDocumentedOrder) {

@@ -1068,6 +1068,52 @@ TEST(DealerAdvisor, ItemsOutsideThePoolAreStillUsedAndTheWarningSaysSo) {
   EXPECT_EQ(run.errors.find("no move that uses it"), std::string::npos) << run.errors;
 }
 
+TEST(DealerAdvisor, AnItemWithNoMoveIsNotSaidToBeUsed) {
+  // Multiplayer has the Jammer in place of Handcuffs, and the other modes have
+  // no move for a Jammer or a Remote.
+  const std::string sentence =
+      " and have no move for it, so it stays in the hand and no answer counts it.";
+  const AdvisorRun cuffs =
+      advisor("--position 'p1=3/4[cuff] p2=3/4 p3=3/4 tube=1L1B turn=p1' --mode mp --reloads 0");
+  EXPECT_EQ(cuffs.code, 0);
+  EXPECT_NE(cuffs.errors.find("never deal Handcuffs" + sentence), std::string::npos)
+      << cuffs.errors;
+  EXPECT_EQ(cuffs.errors.find("still uses it"), std::string::npos) << cuffs.errors;
+
+  const AdvisorRun both = advisor(
+      "--position 'p1=3/4[jam,rem,inv] p2=3/4 tube=1L1B turn=p1' --mode story2 --reloads 0");
+  EXPECT_EQ(both.code, 0);
+  EXPECT_NE(both.errors.find("never deal Inverter, so no reload brings one"), std::string::npos)
+      << both.errors;
+  EXPECT_NE(both.errors.find("never deal Jammer, Remote" + sentence), std::string::npos)
+      << both.errors;
+}
+
+#ifdef BSR_ORACLE_DIR
+TEST(DealerAdvisor, TakesEveryOptionOfTheSettingsTable) {
+  // The rows of docs/RULES.md read | `field` | `--option` | values |.
+  std::ifstream rules(std::string(BSR_ORACLE_DIR) + "/../../docs/RULES.md");
+  ASSERT_TRUE(rules.is_open());
+  int options = 0;
+  std::string line;
+  while (std::getline(rules, line)) {
+    const std::size_t at = line.find("| `--");
+    if (line.rfind("| `", 0) != 0 || at == std::string::npos) continue;
+    const std::size_t end = line.find("` | ", at);
+    ASSERT_NE(end, std::string::npos) << line;
+    const std::string option = line.substr(at + 3, end - at - 3);
+    std::string value = line.substr(end + 4);
+    if (value[0] == '`') value.erase(0, 1);
+    value = value.substr(0, value.find_first_of("`, "));
+    const AdvisorRun run =
+        advisor("--position 'p1=2/2 p2=2/2 tube=1L1B turn=p1' --reloads 0 " + option + " " + value);
+    EXPECT_EQ(run.code, 0) << option << " " << value << "\n" << run.errors;
+    ++options;
+  }
+  EXPECT_EQ(options, 8);
+}
+#endif
+
 TEST(DealerAdvisor, HelpNamesEveryModeAndEveryFlag) {
   const AdvisorRun run = advisor("--help");
   EXPECT_EQ(run.code, 0);

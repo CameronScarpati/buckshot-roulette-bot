@@ -96,8 +96,8 @@ Phone with one shell left. Such a use spends the item, as it does in the game
 and the web page rank it after any move it ties with and never star it beside one, since past
 the reloads the search looks through the item may still be worth keeping. When it ranks first
 outright they say why: another seat holds Adrenaline and could take the item, as the dealer
-takes the player's Cigarettes to heal ([DealerIntelligence.gd 243-257][di243]), or the hand is
-full and the next deal needs the room (`solver/Solver.cpp`, `spendsOnly` and `spendReason`).
+takes the player's Cigarettes to heal ([DealerIntelligence.gd 243-257][di243]), or the
+next deal does not fit in the hand (`solver/Solver.cpp`, `spendsOnly` and `spendReason`).
 The game refuses four things, and so does the engine:
 
 1. a Hand Saw on a sawed barrel ([PermissionManager.gd 65-80][pm65]);
@@ -229,16 +229,16 @@ draws them for every round. The engine carries the item count as a range (`items
 are not part of the rules the engine implements; they sit outside a round and change nothing
 inside one.
 
-**Multiplayer** (`engine/Config.cpp`, `multiplayer`). Two to four seats (`engine/Tube.h`,
-clamped in `cli/play.cpp`). No handcuffs. The pool is the nine minus Handcuffs, plus Jammer and
-Remote. Turn order runs around the table in a direction the state carries (`engine/State.h`),
-the next seat is the next living seat in that direction (`engine/State.cpp`, `nextSeat`), and a
-Remote flips the direction for everybody. A seat at zero charges is out for the round and is
-skipped by the turn order from then on. The pinned scripts cover only the single-player game,
-so the multiplayer rules are Sourced from the Multiplayer page where it says something and
-Assumed where it does not. The default after a reload is that whoever was to move keeps the
-turn, a sawed barrel does not survive a reload, every shot spends the saw, and each seat is
-dealt 2 items a load.
+**Multiplayer** (`engine/Config.cpp`, `multiplayer`). Two to four seats (`engine/Tube.h`;
+`--players` in `cli/play.cpp` takes 2 to 4 and refuses other numbers). No handcuffs. The pool
+is the nine minus Handcuffs, plus Jammer and Remote. Turn order runs around the table in a
+direction the state carries (`engine/State.h`), the next seat is the next living seat in that
+direction (`engine/State.cpp`, `nextSeat`), and a Remote flips the direction for everybody. A
+seat at zero charges is out for the round and is skipped by the turn order from then on. The
+pinned scripts cover only the single-player game, so the multiplayer rules are Sourced from the
+Multiplayer page where it says something and Assumed where it does not. The default after a
+reload is that whoever was to move keeps the turn, a sawed barrel does not survive a reload,
+every shot spends the saw, and each seat is dealt 2 items a load.
 
 ## Settings
 
@@ -249,8 +249,8 @@ the other answer. `RuleConfig::describe()` prints the ones that change answers i
 (`solver/Solver.cpp`, `describeAssumptions`), so no answer is ever quoted without the rules it
 was computed under.
 
-Eight of these settings are also command line options on both binaries. The name of the option
-is the name of the field, written the way options are written.
+Eight of these settings are also command line options on both binaries. The table gives the
+option for each field.
 
 | Field | Option | Values |
 |---|---|---|
@@ -537,8 +537,8 @@ Entries 7 and 11, which concern the scripted dealer's own rules, are also stated
    the way the game draws them, every type the seat is below its cap for equally likely and the
    count spread evenly over its range, and the answer averages over them (`engine/Rules.cpp`,
    `sampledReloadOutcomes`). The deals come from a fixed seed and the sample's index, so every
-   position at one depth of the search meets the same N deals, and two moves are compared over
-   the same futures. The average over N deals is an estimate, so it carries sampling error, and
+   position at one depth of the search meets the same N deals, as far as the types each hand may
+   still be dealt allow, and two moves are compared over the same futures. The average over N deals is an estimate, so it carries sampling error, and
    each deal multiplies the work past a reload.
 3. **One item count per reload.** Every reload deals the same number of items, the middle of the
    mode's range rounded up, so the 2 to 5 of Double or Nothing is modelled at 4

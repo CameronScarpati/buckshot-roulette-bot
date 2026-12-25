@@ -181,7 +181,7 @@ TEST(RoundTrip, AFlipOfAChamberTheOtherSeatSawComesBack) {
 /// must be refused, since a parser that reads past it answers for a position
 /// nobody wrote.
 void expectStraysRefused(const std::string& line) {
-  for (const char stray : {'z', '=', '[', ']'}) {
+  for (const char stray : {'z', '=', '[', ']', ','}) {
     for (std::size_t at = 0; at <= line.size(); ++at) {
       const std::string text = line.substr(0, at) + stray + line.substr(at);
       Position position;

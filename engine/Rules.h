@@ -58,10 +58,11 @@ std::vector<Outcome> reloadOutcomes(const GameState& state, const RuleConfig& co
 /// gives every count the same weight. Each branch carries the load's
 /// probability divided by `samples`.
 ///
-/// The deals depend only on `seed` and the sample index, never on the state,
-/// so every position handed the same seed meets the same deals. Two moves
-/// compared at one reload are then compared over the same futures, which
-/// keeps the sampling noise out of the difference between them.
+/// The deals are drawn from `seed` and the sample index alone, so every
+/// position handed the same seed meets the same deals, as far as the types each
+/// hand may still be dealt allow. Two moves compared at one reload are then
+/// compared over the same futures, which keeps the sampling noise out of the
+/// difference between them.
 std::vector<Outcome> sampledReloadOutcomes(const GameState& state, const RuleConfig& config,
                                            int samples, std::uint64_t seed);
 

@@ -58,6 +58,24 @@ TEST(RuleFlags, EverySettingReachesTheFieldItNames) {
   EXPECT_DOUBLE_EQ(applied("--med-success", "0").medicineSuccess, 0.0);
 }
 
+TEST(RuleFlags, TheModelLineNamesEverySettingThatWasChanged) {
+  const std::vector<std::pair<std::string, std::string>> changed = {
+      {"--reload-turn", "keep"}, {"--saw-survives", "yes"}, {"--clear-cuffs", "no"},
+      {"--items-per-load", "3"}, {"--item-limit", "5"},     {"--med-success", "0.25"},
+      {"--med-heal", "1"},       {"--heal-floor", "2"}};
+  ASSERT_EQ(changed.size(), cli::ruleSettings().size());
+  const std::string usual = RuleConfig().describe();
+  for (const auto& setting : changed) {
+    EXPECT_NE(applied(setting.first, setting.second).describe(), usual) << setting.first;
+  }
+  EXPECT_NE(applied("--item-limit", "5").describe().find(", a seat holds at most 5 items"),
+            std::string::npos);
+  EXPECT_NE(applied("--med-success", "0.25")
+                .describe()
+                .find(", Expired Medicine gives back 2 with probability 0.25"),
+            std::string::npos);
+}
+
 TEST(RuleFlags, TheItemCountTakesARangeBecauseTheGameRedrawsIt) {
   // The game draws its item count afresh at every load, so the flag holds both
   // ends. A solved reload deals the middle of the range, rounded up.

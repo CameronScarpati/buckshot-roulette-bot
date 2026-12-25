@@ -612,11 +612,12 @@ std::vector<Outcome> sampledReloadOutcomes(const GameState& state, const RuleCon
   const bool repeat = repeatsFifth(state, config);
 
   // Draw every sample's deal once; a reload leaves the hands as they were, so
-  // the deal is the same whichever shells are loaded. Each item is drawn from
-  // the types its seat may still be dealt, so a type at its limit is passed
-  // over as the game passes over it. Each seat makes its draws in full
-  // whatever room it has, so a full hand keeps fewer of them, as the game
-  // stops dealing at the limit, and the next seat's draws do not move.
+  // the deal is the same whichever shells are loaded. Each item shuffles the
+  // whole pool and is the first type its seat may still be dealt, so a type at
+  // its limit is passed over as the game passes over it, and every type left is
+  // equally likely. The shuffles are made in full whatever a seat holds, so an
+  // item a move spent changes only the draws its type comes up first in. A full
+  // hand keeps fewer of them, as the game stops dealing at the limit.
   std::vector<GameState> dealt(static_cast<std::size_t>(samples), state);
   std::vector<std::uint8_t> counts(static_cast<std::size_t>(samples), 0);
   for (int k = 0; k < samples; ++k) {
@@ -629,13 +630,17 @@ std::vector<Outcome> sampledReloadOutcomes(const GameState& state, const RuleCon
     for (int seat = 0; seat < hands.playerCount; ++seat) {
       PlayerState& player = hands.players[seat];
       for (int d = 0; d < count; ++d) {
-        const std::vector<Item> open = dealPool(hands, seat, config, false);
-        if (open.empty()) {
-          splitMix(&x);
-          continue;
+        std::vector<Item> order = pool;
+        for (std::size_t left = order.size(); left > 1; --left) {
+          std::swap(order[left - 1],
+                    order[static_cast<std::size_t>(below(&x, static_cast<int>(left)))]);
         }
-        const Item item = open[static_cast<std::size_t>(below(&x, static_cast<int>(open.size())))];
-        if (player.alive() && player.itemCount() < limit) player.hand.append(item);
+        if (!player.alive() || player.itemCount() >= limit) continue;
+        for (const Item item : order) {
+          if (!mayBeDealt(hands, seat, item, config)) continue;
+          player.hand.append(item);
+          break;
+        }
       }
     }
   }

@@ -3,6 +3,8 @@
 
 #include <gtest/gtest.h>
 
+#include <fstream>
+
 #include "engine/Notation.h"
 
 namespace bsr {
@@ -21,6 +23,20 @@ void parseFails(const std::string& text) {
   EXPECT_FALSE(notation::parse(text, &state, &error)) << "should have been rejected: " << text;
   EXPECT_FALSE(error.empty());
 }
+
+#ifdef BSR_ORACLE_DIR
+TEST(Notation, ReadsTheExampleOfTheReadme) {
+  std::ifstream readme(std::string(BSR_ORACLE_DIR) + "/../../README.md");
+  ASSERT_TRUE(readme.is_open());
+  std::string line;
+  while (std::getline(readme, line) && line != "### The notation") {
+  }
+  while (std::getline(readme, line) && line.rfind("p1=", 0) != 0) {
+  }
+  ASSERT_EQ(line.rfind("p1=", 0), 0u) << "no example under the heading";
+  parseOk(line);
+}
+#endif
 
 TEST(Notation, ReadsEveryField) {
   const GameState state =
