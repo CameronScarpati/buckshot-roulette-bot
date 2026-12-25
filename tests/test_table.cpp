@@ -688,5 +688,21 @@ TEST(Table, DoubleOrNothingDrawsItsLoadsFromTheTable) {
   }
 }
 
+TEST(Table, AFlipOnATableBuiltFromAViewStaysHiddenFromTheOtherSeat) {
+  const TableOptions options = doubleOrNothing(1, 4);
+  Table table = fromText("p1=1/4[mg,inv] p2=1/4 tube=1L2B turn=p1", options);
+  table.play(Action::use(Item::MagnifyingGlass));
+  table.play(Action::use(Item::Inverter));
+  const Position mine = table.view(0);
+  ASSERT_TRUE(mine.state.tube.pinnedFlip) << "the view carries the flip";
+  // p2 saw one live shell and two blanks loaded, and an Inverter used.
+  const Table again = fromText(notation::printPosition(mine), options);
+  EXPECT_EQ(again.loadedCounts(), std::make_pair(1, 2));
+  const Tube theirs = again.view(1).state.tube;
+  EXPECT_EQ(theirs.live, 1);
+  EXPECT_EQ(theirs.blank, 2);
+  EXPECT_TRUE(theirs.chamberInverted);
+}
+
 }  // namespace
 }  // namespace bsr

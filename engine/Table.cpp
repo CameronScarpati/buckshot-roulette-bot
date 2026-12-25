@@ -285,6 +285,11 @@ bool Table::fromPosition(const Position& position, const TableOptions& options, 
   }
   // A written chamber bit is what the writer saw, so it counts as public.
   table.publicChamber_ = state.tube.empty() ? 0 : state.tube.knownBy[0];
+  // A flip of a chamber somebody had seen moved the counts, which a seat that
+  // has not seen it must not be shown.
+  if (!state.tube.empty() && state.tube.pinnedFlip) {
+    table.netFlip_ = state.tube.truth[0] == Shell::Live ? 1 : -1;
+  }
   table.applySkips();
   *out = table;
   return true;

@@ -8,7 +8,6 @@
 #include <string>
 
 #include "engine/Notation.h"
-#include "engine/Table.h"
 #include "solver/Solver.h"
 
 namespace bsr {
@@ -32,13 +31,6 @@ SolveOptions options(OpponentModel opponent, int reloads) {
 SolveResult solveText(const std::string& text, const RuleConfig& config, OpponentModel opponent,
                       int reloads) {
   return solve(parse(text), config, options(opponent, reloads));
-}
-
-Table tableFrom(const Position& position, const TableOptions& options) {
-  Table table(options);
-  std::string error;
-  EXPECT_TRUE(Table::fromPosition(position, options, &table, &error)) << error;
-  return table;
 }
 
 /// Open: the solver goes on from a written dealer= memory (docs/RULES.md, "The scripted dealer").
@@ -79,26 +71,6 @@ TEST(OpenDefects, DISABLED_MovesTheOtherSeatCannotTellApartAreATie) {
   ASSERT_EQ(result.ranked.size(), 2u);
   EXPECT_TRUE(result.hasTie());
   EXPECT_EQ(result.bestActions().size(), 2u);
-}
-
-/// Open: a seat that did not see a flip keeps the counts before it (docs/RULES.md, "Items",
-/// Inverter).
-TEST(OpenDefects, DISABLED_AFlipOnATableBuiltFromAViewStaysHiddenFromTheOtherSeat) {
-  TableOptions options;
-  options.config = RuleConfig::doubleOrNothing(4);
-  options.seed = 1;
-  Table table = tableFrom(parse("p1=1/4[mg,inv] p2=1/4 tube=1L2B turn=p1"), options);
-  table.play(Action::use(Item::MagnifyingGlass));
-  table.play(Action::use(Item::Inverter));
-  const Position mine = table.view(0);
-  ASSERT_TRUE(mine.state.tube.pinnedFlip) << "the view carries the flip";
-  // p2 saw one live shell and two blanks loaded, and an Inverter used.
-  const Table again = tableFrom(mine, options);
-  EXPECT_EQ(again.loadedCounts(), std::make_pair(1, 2));
-  const Tube theirs = again.view(1).state.tube;
-  EXPECT_EQ(theirs.live, 1);
-  EXPECT_EQ(theirs.blank, 2);
-  EXPECT_TRUE(theirs.chamberInverted);
 }
 
 }  // namespace
