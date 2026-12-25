@@ -244,6 +244,22 @@ TEST(Table, TheDealerListKeepsCigarettesItCouldReach) {
   EXPECT_TRUE(table.state().dealerListCigs);
 }
 
+TEST(Table, ARoundStartsWithTheDealersListEmpty) {
+  // Whatever the first load deals, the list holds nothing until a dealer pass
+  // builds it, and the round counts from its first load.
+  int reachable = 0;
+  for (std::uint32_t seed = 1; seed <= 200; ++seed) {
+    const GameState state = firstLoad(doubleOrNothing(seed)).state();
+    EXPECT_FALSE(state.dealerListCigs) << seed;
+    EXPECT_EQ(state.load, 1) << seed;
+    if (state.players[0].hand.holds(Item::Cigarettes) &&
+        state.players[1].hand.holds(Item::Adrenaline)) {
+      ++reachable;
+    }
+  }
+  EXPECT_GT(reachable, 0) << "no seed dealt the dealer a way to the player's Cigarettes";
+}
+
 TEST(Table, AChamberTheDealerWorkedOutStaysItsOwn) {
   Table table =
       fromText("p1=2/2 p2=2/2[cuff] tube=1L1B known=p1:0L known=p2:1B turn=p2", doubleOrNothing(1));
