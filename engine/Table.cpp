@@ -683,12 +683,13 @@ void Table::load() {
     // (RoundManager.gd 142-157, 161, 197).
     live = state_.fifthLive;
     blank = state_.fifthBlank;
-  } else if (config_.mode == Mode::DoubleOrNothing) {
-    // A total of 2 to 8 and half of it live, rounded down and at least one
-    // (RoundManager.gd 146-152).
-    const int total = uniformInt(2, kMaxShells);
-    live = std::max(1, total / 2);
-    blank = total - live;
+  } else if (!config_.loadTable.empty()) {
+    // The entries are equally likely. For Double or Nothing they are its seven
+    // loads, one for each total from 2 to 8 (RoundManager.gd 146-152).
+    const int entry = uniformInt(0, static_cast<int>(config_.loadTable.size()) - 1);
+    const auto& chosen = config_.loadTable[static_cast<std::size_t>(entry)];
+    live = chosen.first;
+    blank = chosen.second;
   } else {
     const auto table = rules::loadDistribution(config_);
     std::vector<double> weights;

@@ -675,5 +675,18 @@ TEST(Table, TheDealersCoinIsExplainedByTheCountsItRead) {
   }
 }
 
+TEST(Table, DoubleOrNothingDrawsItsLoadsFromTheTable) {
+  TableOptions options;
+  options.config = RuleConfig::doubleOrNothing(4);
+  options.config.loadTable = {{3, 1}};
+  for (std::uint32_t seed = 1; seed <= 8; ++seed) {
+    options.seed = seed;
+    Table table(options);
+    table.load();
+    EXPECT_EQ(table.state().tube.live, 3) << "seed " << seed;
+    EXPECT_EQ(table.state().tube.blank, 1) << "seed " << seed;
+  }
+}
+
 }  // namespace
 }  // namespace bsr
