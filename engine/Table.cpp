@@ -63,16 +63,35 @@ bool canTellChamber(const Tube& tube, int seat) {
   return live == 0 || blank == 0;
 }
 
+/// The position the dealer's rules read in `pass`. A chamber an Inverter
+/// flipped while nobody had seen it settles before they do (`dealer::step`),
+/// so the counts they read are the ones after the flip. What the pass did with
+/// the chamber says which shell it settled as.
+GameState settledFor(const GameState& before, const dealer::Branch& pass) {
+  GameState settled = before;
+  if (!before.tube.chamberInverted || before.tube.truth[0] != Shell::Unknown) return settled;
+  Shell fires = pass.shellFired ? pass.shellType : pass.state.tube.truth[0];
+  // The dealer inverts only a chamber it knows is blank.
+  if (pass.action.kind == Action::Kind::UseItem &&
+      (pass.stolen ? pass.action.stolen : pass.action.item) == Item::Inverter) {
+    fires = Shell::Blank;
+  }
+  settled.tube.resolveChamberDraw(fires == Shell::Live ? Shell::Blank : Shell::Live, 0);
+  return settled;
+}
+
 /// How the dealer knows the chamber without an item showing it, as a clause
 /// with no full stop that names the dealer as `who`. It is called private only
-/// when p1 could not tell the same thing from what p1 has seen.
-std::string chamberKnowledge(const Tube& tube, Shell known, const std::string& who) {
+/// when p1 could not tell the same thing from what p1 has seen, which is
+/// `playerCanTell`.
+std::string chamberKnowledge(const Tube& tube, bool playerCanTell, Shell known,
+                             const std::string& who) {
   const std::string type = shellWord(known);
   if (tube.size() == 1) return "one shell is left, so " + who + " knows the chamber is " + type;
   if (tube.live == 0 || tube.blank == 0) {
     return "every shell left is " + type + ", so " + who + " knows the chamber is " + type;
   }
-  if (canTellChamber(tube, kPlayer)) {
+  if (playerCanTell) {
     return "both seats can tell from what they have seen that the chamber is " + type;
   }
   // A glass shows the chamber only for a shot or a Beer in the same turn, so a
@@ -770,12 +789,6 @@ void Table::dealerPass() {
   }
   const GameState before = state_;
   const dealer::Memory memory = memory_;
-  // The endless rules work the chamber out from what the dealer has seen and
-  // the counts (DealerIntelligence.gd 96-104). Nobody else sees that happen.
-  if (brain_ == dealer::Brain::Endless && !memory.knows && !before.tube.knows(kDealer, 0) &&
-      dealer::deduces(before)) {
-    deducedChamber_ = true;
-  }
   const std::vector<dealer::Branch> branches = dealer::step(before, memory, config_, brain_);
   if (branches.empty()) throw std::logic_error("the dealer has no move in this position");
   std::vector<double> weights;
@@ -785,6 +798,13 @@ void Table::dealerPass() {
   const dealer::Branch& pass = branches[index];
   const GameState& after = pass.state;
   const Action& action = pass.action;
+  const GameState settled = settledFor(before, pass);
+  // The endless rules work the chamber out from what the dealer has seen and
+  // the counts (DealerIntelligence.gd 96-104). Nobody else sees that happen.
+  if (brain_ == dealer::Brain::Endless && !memory.knows && !before.tube.knows(kDealer, 0) &&
+      dealer::deduces(settled)) {
+    deducedChamber_ = true;
+  }
 
   if (action.kind == Action::Kind::Shoot) {
     const bool self = static_cast<int>(action.target) == kDealer;
@@ -793,18 +813,19 @@ void Table::dealerPass() {
     switch (pass.reason) {
       case dealer::Reason::Deduced:
       case dealer::Reason::LastShell:
-        why = chamberKnowledge(before.tube, pass.shellType, "it");
+        why = chamberKnowledge(settled.tube, canTellChamber(before.tube, kPlayer), pass.shellType,
+                               "it");
         break;
       case dealer::Reason::KnownTarget:
         why = keptTargetWhy(aimWhen_, chamberRacked_, brain_);
         break;
       case dealer::Reason::SawCoinSelf:
-        why = coinWhy(CoinUse::SawSelf, before.tube, brain_, true);
+        why = coinWhy(CoinUse::SawSelf, settled.tube, brain_, true);
         break;
       case dealer::Reason::Coin:
       case dealer::Reason::Item:
       case dealer::Reason::SawCoin:
-        why = coinWhy(CoinUse::Shot, before.tube, brain_, self);
+        why = coinWhy(CoinUse::Shot, settled.tube, brain_, self);
         break;
     }
     Event rule;
@@ -852,7 +873,7 @@ void Table::dealerPass() {
     // then makes live.
     const bool deduced =
         !memory.knows && pass.reason == dealer::Reason::Item &&
-        ((brain_ == dealer::Brain::Endless && canTellChamber(before.tube, kDealer)) ||
+        ((brain_ == dealer::Brain::Endless && canTellChamber(settled.tube, kDealer)) ||
          before.tube.size() == 1);
     Shell chamber = after.tube.truth[0];
     if (item == Item::Beer) chamber = pass.shellType;
@@ -865,7 +886,10 @@ void Table::dealerPass() {
       learned.deduced = true;
       learned.shell = chamber;
       learned.privateTo = kDealer;
-      learned.text = capitalised(chamberKnowledge(before.tube, chamber, "the dealer")) + ".";
+      learned.text =
+          capitalised(chamberKnowledge(settled.tube, canTellChamber(before.tube, kPlayer), chamber,
+                                       "the dealer")) +
+          ".";
       log_.push_back(learned);
     }
     for (const Event& event : text.items) log_.push_back(event);
@@ -894,8 +918,8 @@ void Table::dealerPass() {
     rule.kind = Event::Kind::Rule;
     rule.seat = kDealer;
     rule.text = capitalised(pass.reason == dealer::Reason::SawCoin
-                                ? coinWhy(CoinUse::Saw, before.tube, brain_, false)
-                                : itemWhy(item, before.tube, brain_)) +
+                                ? coinWhy(CoinUse::Saw, settled.tube, brain_, false)
+                                : itemWhy(item, settled.tube, brain_)) +
                 ".";
     log_.push_back(rule);
   }

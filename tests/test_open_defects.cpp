@@ -139,21 +139,6 @@ TEST(OpenDefects, DISABLED_AStoryDealerThatHasSeenTheChamberIsNotSaidToIgnoreIt)
       << seen.assumptions;
 }
 
-/// Open: two unseen shells of two types tell the dealer nothing (docs/RULES.md, "The scripted
-/// dealer").
-TEST(OpenDefects, DISABLED_ADealerThatWorkedNothingOutIsNotLoggedAsKnowingTheChamber) {
-  TableOptions options;
-  options.config = RuleConfig::doubleOrNothing(2);
-  // Two blanks with the chamber flipped are one live shell and one blank. The dealer has seen
-  // neither, so none of the three cases holds.
-  Table table = tableFrom(parse("p1=2/2 p2=2/2[cuff] tube=0L2B inverted turn=p2"), options);
-  table.dealerPass();
-  ASSERT_EQ(table.state().tube.live, 1);
-  ASSERT_EQ(table.state().tube.blank, 1);
-  ASSERT_FALSE(table.dealerMemory().knows);
-  for (const Event& event : table.log()) EXPECT_FALSE(event.deduced) << event.text;
-}
-
 /// Open: a glass on a chamber already known is never starred (docs/RULES.md, "What a seat may do").
 TEST(OpenDefects, DISABLED_AGlassOnAFlippedChamberTheCountsSettleOnlySpendsTheItem) {
   // Both shells are blank and the chamber is flipped, so p1 knows it fires live. Shooting p2

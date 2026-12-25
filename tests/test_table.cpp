@@ -645,5 +645,35 @@ TEST(Table, AShotReportsTheChargesItTook) {
   EXPECT_EQ(table.state().players[1].hp, 1);
 }
 
+TEST(Table, ADealerThatWorkedNothingOutIsNotLoggedAsKnowingTheChamber) {
+  TableOptions options;
+  options.config = RuleConfig::doubleOrNothing(2);
+  // Two blanks with the chamber flipped are one live shell and one blank. The dealer has seen
+  // neither, so none of the three cases holds.
+  Table table = fromText("p1=2/2 p2=2/2[cuff] tube=0L2B inverted turn=p2", options);
+  table.dealerPass();
+  ASSERT_EQ(table.state().tube.live, 1);
+  ASSERT_EQ(table.state().tube.blank, 1);
+  ASSERT_FALSE(table.dealerMemory().knows);
+  for (const Event& event : table.log()) EXPECT_FALSE(event.deduced) << event.text;
+}
+
+TEST(Table, TheDealersCoinIsExplainedByTheCountsItRead) {
+  // One live shell and two blanks with the chamber flipped are three blanks, which
+  // the dealer works out, or two live shells and a blank, where its coin always
+  // shoots p1. It never reads the counts from before the flip.
+  for (std::uint32_t seed = 1; seed <= 12; ++seed) {
+    TableOptions options;
+    options.config = RuleConfig::doubleOrNothing(2);
+    options.seed = seed;
+    Table table = fromText("p1=2/2 p2=2/2 tube=1L2B inverted turn=p2", options);
+    table.dealerPass();
+    const std::string why = eventsOf(table, Event::Kind::Rule).front()->text;
+    const bool allBlank = why.find("Every shell left is blank") == 0;
+    const bool moreLive = why.find("With no target and more live than blank shells") == 0;
+    EXPECT_TRUE(allBlank || moreLive) << why;
+  }
+}
+
 }  // namespace
 }  // namespace bsr
