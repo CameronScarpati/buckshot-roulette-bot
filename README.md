@@ -289,8 +289,9 @@ Two options change what the search does past the load in the tube. Neither is on
 - `--deals N` deals the items at a reload the way the game does: every type in the pool is
   equally likely, and the count is spread evenly over its range, 2 to 5 in Double or Nothing.
   Every load the search looks through is paired with N such deals, and the answer averages over
-  them. The N deals come from a fixed seed, so every position at one depth meets the same ones
-  and two moves are compared over the same futures. An average over N deals is an estimate, and
+  them. The N deals come from a fixed seed, so every position at one depth meets the same ones,
+  as far as the types each hand may still be dealt allow, and two moves are compared over the
+  same futures. An average over N deals is an estimate, and
   each deal multiplies the work past a reload, so a multiple of four, which gives each count of
   2 to 5 the same weight, is the sensible choice.
 

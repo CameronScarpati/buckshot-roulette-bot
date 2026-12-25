@@ -70,6 +70,21 @@ TEST(SampledDeals, StopAtTheTableLimit) {
     EXPECT_EQ(outcome.state.players[0].itemCount(), 8);
     EXPECT_LE(outcome.state.players[1].itemCount(), 8);
   }
+
+  // A lower limit stops the deal sooner, and a seat out of the round is dealt
+  // nothing. Multiplayer deals 2 items a load.
+  RuleConfig low = RuleConfig::multiplayer(3, 4);
+  low.itemLimit = 3;
+  const GameState three = parse("p1=4/4[beer,beer] p2=0/4 p3=4/4 tube=1L0B turn=p1");
+  for (const auto& outcomes :
+       {rules::sampledReloadOutcomes(three, low, 16, 3), rules::reloadOutcomes(three, low, true)}) {
+    ASSERT_FALSE(outcomes.empty());
+    for (const Outcome& outcome : outcomes) {
+      EXPECT_EQ(outcome.state.players[0].itemCount(), 3);
+      EXPECT_EQ(outcome.state.players[1].itemCount(), 0);
+      EXPECT_EQ(outcome.state.players[2].itemCount(), 2);
+    }
+  }
 }
 
 TEST(SampledDeals, SameSeedSameDealsInEveryPosition) {
@@ -93,6 +108,39 @@ TEST(SampledDeals, SameSeedSameDealsInEveryPosition) {
     if (!(first[i].state.players[0].hand == other[i].state.players[0].hand)) differs = true;
   }
   EXPECT_TRUE(differs);
+}
+
+TEST(SampledDeals, AnItemHeldChangesOnlyTheDrawsOfItsOwnType) {
+  // A seat holds at most one Cigarettes in double or nothing. Two positions
+  // apart by the one p1 smoked meet the same deals until p1 is dealt another,
+  // and p2's deal never moves.
+  const RuleConfig config = RuleConfig::doubleOrNothing(4);
+  const auto held =
+      rules::sampledReloadOutcomes(parse("p1=4/4[cig] p2=4/4 tube=1L0B turn=p1"), config, 32, 5);
+  const auto smoked =
+      rules::sampledReloadOutcomes(parse("p1=4/4 p2=4/4 tube=1L0B turn=p1"), config, 32, 5);
+  ASSERT_EQ(held.size(), smoked.size());
+  int same = 0;
+  int apart = 0;
+  for (std::size_t k = 0; k < 32; ++k) {
+    const GameState& with = held[k].state;
+    const GameState& without = smoked[k].state;
+    EXPECT_TRUE(with.players[1].hand == without.players[1].hand) << "deal " << k;
+    const Hand& kept = with.players[0].hand;
+    const Hand& dealt = without.players[0].hand;
+    ASSERT_EQ(kept.size(), dealt.size() + 1);
+    bool met = false;
+    for (int i = 0; i < dealt.size() && !met; ++i) {
+      const Item item = dealt.at[static_cast<std::size_t>(i)];
+      met = item == Item::Cigarettes;
+      if (!met) {
+        EXPECT_EQ(kept.at[static_cast<std::size_t>(i + 1)], item) << "deal " << k;
+      }
+    }
+    ++(met ? apart : same);
+  }
+  EXPECT_GT(same, 0);
+  EXPECT_GT(apart, 0);
 }
 
 TEST(SampledDeals, EveryTypeIsAboutEquallyLikely) {

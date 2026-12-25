@@ -537,8 +537,8 @@ Entries 7 and 11, which concern the scripted dealer's own rules, are also stated
    the way the game draws them, every type the seat is below its cap for equally likely and the
    count spread evenly over its range, and the answer averages over them (`engine/Rules.cpp`,
    `sampledReloadOutcomes`). The deals come from a fixed seed and the sample's index, so every
-   position at one depth of the search meets the same N deals, and two moves are compared over
-   the same futures. The average over N deals is an estimate, so it carries sampling error, and
+   position at one depth of the search meets the same N deals, as far as the types each hand may
+   still be dealt allow, and two moves are compared over the same futures. The average over N deals is an estimate, so it carries sampling error, and
    each deal multiplies the work past a reload.
 3. **One item count per reload.** Every reload deals the same number of items, the middle of the
    mode's range rounded up, so the 2 to 5 of Double or Nothing is modelled at 4
