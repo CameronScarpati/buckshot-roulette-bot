@@ -1331,6 +1331,25 @@ const char* opponentName(OpponentModel opponent) {
   return "";
 }
 
+/// Why the solver has no answer for a position, as the plain output gives it
+/// after "Not solved: ", or nothing when it has one.
+std::string refusalReason(const SolveResult& result) {
+  if (!result.refused) return "";
+  const std::string lead = "Not solved: ";
+  const bool led = result.assumptions.compare(0, lead.size(), lead) == 0;
+  return led ? result.assumptions.substr(lead.size()) : result.assumptions;
+}
+
+/// `text` as it stands between the quotes of a JSON string.
+std::string jsonText(const std::string& text) {
+  std::string out;
+  for (char c : text) {
+    if (c == '"' || c == '\\') out.push_back('\\');
+    out.push_back(c);
+  }
+  return out;
+}
+
 /// Print a result as JSON, so another implementation can be compared against
 /// this one move by move. `mover` and `opponent` tell an empty list of actions
 /// with the scripted dealer to move apart from a position with no move at all.
@@ -1338,7 +1357,7 @@ void printJson(const SolveResult& result, OpponentModel opponent) {
   std::cout << "{\"value\": " << std::fixed << std::setprecision(12) << result.value
             << ", \"mover\": \"p" << (result.mover + 1) << "\", \"opponent\": \""
             << opponentName(opponent) << "\", \"refused\": " << (result.refused ? "true" : "false")
-            << ", \"actions\": [";
+            << ", \"reason\": \"" << jsonText(refusalReason(result)) << "\", \"actions\": [";
   for (std::size_t i = 0; i < result.ranked.size(); ++i) {
     if (i > 0) std::cout << ", ";
     std::cout << "{\"action\": \"" << result.ranked[i].action.describe(result.mover)

@@ -220,6 +220,7 @@ Json answer(const std::string& position, const std::string& flags = "") {
                {"mover", T::String},
                {"opponent", T::String},
                {"refused", T::Bool},
+               {"reason", T::String},
                {"actions", T::Array},
                {"nodes", T::Number},
                {"truncated", T::Bool},
@@ -229,6 +230,8 @@ Json answer(const std::string& position, const std::string& flags = "") {
                {"settled", T::Bool}},
               position);
   if (::testing::Test::HasFatalFailure()) return Json{};
+  // A reason goes with a refusal and with nothing else.
+  EXPECT_EQ(json.find("reason")->text.empty(), json.find("refused")->text == "false") << position;
   expectProbability(*json.find("value"), position);
   expectCount(*json.find("nodes"), position);
   expectCount(*json.find("reloadsSearched"), position);
@@ -338,11 +341,12 @@ TEST(JsonOutput, AnEmptyTubeAndADealersTurnListNoMoves) {
   EXPECT_EQ(text(dealer, "refused"), "false");
 }
 
-TEST(JsonOutput, ARefusalIsAnAnswerWithTheFlagSet) {
+TEST(JsonOutput, ARefusalIsAnAnswerWithTheFlagAndTheReason) {
   // The position reads, and the solver has no answer for it: a dealer's memory
   // means nothing to the minimising opponent.
   const Json json = answer("p1=2/2 p2=2/2 tube=1L1B turn=p2 sawed dealer=aim:p1");
   EXPECT_EQ(text(json, "refused"), "true");
+  EXPECT_EQ(text(json, "reason"), "dealer describes the scripted dealer; use --opponent dealer");
   EXPECT_TRUE(moves(json).empty());
   EXPECT_EQ(text(json, "nodes"), "0");
 }
