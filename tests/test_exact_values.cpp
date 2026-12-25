@@ -592,5 +592,12 @@ TEST(ExactValues, TheDealerFiresAKnownBlankIntoItselfAndKeepsTheSaw) {
   EXPECT_NEAR(solveText(text, doubleOrNothing(position(text)), dealer()).value, 0.0, kTight);
 }
 
+TEST(ExactValues, AWrittenDealerMemoryIsNotCalledTheStartOfItsTurn) {
+  const SolveResult result = solveText("p1=1/4 p2=1/4 tube=1L2B turn=p2 known=p2:0L dealer=seen",
+                                       RuleConfig::storyRound(2), dealer());
+  ASSERT_FALSE(result.refused) << result.assumptions;
+  EXPECT_EQ(result.assumptions.find("start of its turn"), std::string::npos) << result.assumptions;
+}
+
 }  // namespace
 }  // namespace bsr

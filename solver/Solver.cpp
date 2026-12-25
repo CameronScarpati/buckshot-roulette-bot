@@ -628,7 +628,8 @@ namespace {
 /// Said with every answer the search could not finish within the node limit.
 constexpr const char* kStoppedEarly = " The search stopped early; these chances may be off.";
 
-/// Said when the scripted dealer is to move at the root.
+/// Said when the scripted dealer is to move at the root and the position gives
+/// it no memory.
 constexpr const char* kStartOfTurn =
     " A position with the dealer to move and no dealer= memory is taken as the start of its "
     "turn, so anything it decided earlier in that turn (the target a coin chose before it "
@@ -898,7 +899,7 @@ static SolveResult solveAt(const Position& position, const RuleConfig& config,
       values.push_back(search.dealerTurn(starts[i], memories[i], options.reloadBudget));
     }
     result.value = average(values);
-    result.assumptions += kStartOfTurn;
+    if (position.dealerMemory == dealer::Memory{}) result.assumptions += kStartOfTurn;
     finish();
     return result;
   }

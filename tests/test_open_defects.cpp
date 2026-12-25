@@ -115,14 +115,6 @@ TEST(OpenDefects, DISABLED_MovesTheOtherSeatCannotTellApartAreATie) {
   EXPECT_EQ(result.bestActions().size(), 2u);
 }
 
-/// Open: entry 9 applies only with no dealer= memory (docs/RULES.md, "Approximations").
-TEST(OpenDefects, DISABLED_AWrittenDealerMemoryIsNotCalledTheStartOfItsTurn) {
-  const SolveResult result = solveText("p1=1/4 p2=1/4 tube=1L2B turn=p2 known=p2:0L dealer=seen",
-                                       RuleConfig::storyRound(2), OpponentModel::Dealer, 0);
-  ASSERT_FALSE(result.refused) << result.assumptions;
-  EXPECT_EQ(result.assumptions.find("start of its turn"), std::string::npos) << result.assumptions;
-}
-
 /// Open: a story dealer acts on a chamber it has seen (docs/RULES.md, "The scripted dealer").
 TEST(OpenDefects, DISABLED_AStoryDealerThatHasSeenTheChamberIsNotSaidToIgnoreIt) {
   const std::string position = "p1=1/4 p2=1/4 tube=1L2B turn=p2";
