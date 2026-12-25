@@ -822,7 +822,7 @@ bool recordPhone(Session* session, const Action& action, const std::string& form
   // never names shell 8 of 8; the dealer's can (BurnerPhone.gd 13-15,
   // DealerIntelligence.gd 187-194).
   const std::array<double, kMaxShells> weights =
-      rules::phoneOffsetWeights(seat, session->state.playerCount, size);
+      rules::phoneOffsetWeights(seat, session->state.playerCount, size, session->config.mode);
   if (weights[static_cast<std::size_t>(position - 1)] <= 0.0) {
     std::cout << "This phone never names shell " << position << " when " << size
               << " shells are loaded: it names shells 2 to " << (size - 1) << ".\n";

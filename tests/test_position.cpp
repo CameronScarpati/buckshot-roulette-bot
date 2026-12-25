@@ -191,8 +191,9 @@ TEST(Position, TheMemoryIsCheckedAgainstTheBrain) {
 }
 
 void expectMasks(const std::string& text, int seat,
-                 const std::vector<std::pair<int, double>>& expected) {
-  const std::vector<std::pair<std::uint8_t, double>> masks = readMasks(parseOk(text), seat);
+                 const std::vector<std::pair<int, double>>& expected,
+                 Mode mode = Mode::DoubleOrNothing) {
+  const std::vector<std::pair<std::uint8_t, double>> masks = readMasks(parseOk(text), seat, mode);
   ASSERT_EQ(masks.size(), expected.size()) << text;
   for (std::size_t i = 0; i < masks.size(); ++i) {
     EXPECT_EQ(masks[i].first, expected[i].first) << text << " entry " << i;
@@ -224,13 +225,31 @@ TEST(Position, AnUnseenReadSpreadsOverTheShellsItCouldHaveNamed) {
                {16, 1.0 / 7.0},
                {32, 1.0 / 7.0},
                {64, 2.0 / 7.0}});
+  // The dealer's does not, and multiplayer has no dealer.
+  const std::string second = "p1=2/2 p2=2/2 tube=4L4B turn=p1 phoned=p2@8";
+  expectMasks(second, 1,
+              {{2, 1.0 / 7.0},
+               {4, 1.0 / 7.0},
+               {8, 1.0 / 7.0},
+               {16, 1.0 / 7.0},
+               {32, 1.0 / 7.0},
+               {64, 1.0 / 7.0},
+               {128, 1.0 / 7.0}});
+  expectMasks(second, 1,
+              {{2, 1.0 / 7.0},
+               {4, 1.0 / 7.0},
+               {8, 1.0 / 7.0},
+               {16, 1.0 / 7.0},
+               {32, 1.0 / 7.0},
+               {64, 2.0 / 7.0}},
+              Mode::Multiplayer);
   // A seat with no reads names nothing.
   expectMasks("p1=2/2 p2=2/2 tube=4L4B turn=p2 phoned=p1@8", 1, {{0, 1.0}});
 }
 
 TEST(Position, ReadExpansionsMarkTheSeatThatMadeEachRead) {
   const Position position = parseOk("p1=2/2 p2=2/2 tube=1L2B turn=p1 phoned=p2@5");
-  const std::vector<ReadExpansion> expansions = expandReads(position, 0);
+  const std::vector<ReadExpansion> expansions = expandReads(position, 0, Mode::DoubleOrNothing);
   ASSERT_EQ(expansions.size(), 4u);
   double total = 0.0;
   for (std::size_t i = 0; i < expansions.size(); ++i) {
@@ -245,7 +264,7 @@ TEST(Position, ReadExpansionsMarkTheSeatThatMadeEachRead) {
   EXPECT_EQ(expansions[3].extraObservers[2], 2);
 
   // The advised seat's own reads are not expanded.
-  const std::vector<ReadExpansion> own = expandReads(position, 1);
+  const std::vector<ReadExpansion> own = expandReads(position, 1, Mode::DoubleOrNothing);
   ASSERT_EQ(own.size(), 1u);
   EXPECT_NEAR(own.front().weight, 1.0, 1e-12);
 }

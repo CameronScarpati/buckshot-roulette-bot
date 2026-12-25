@@ -174,7 +174,7 @@ TEST(Moves, ThePlayersPhoneNeverNamesTheLastOfEightShells) {
 }
 
 TEST(Moves, TheDealersSeatPhonePicksEveryLaterShellEvenly) {
-  // Seat 2 at a two-seat table is the dealer's hand, whose phone picks 1 to
+  // Seat 2 of a single-player table is the dealer's hand, whose phone picks 1 to
   // n - 1 evenly (DealerIntelligence.gd 187-194).
   const GameState eight = parse("p1=2/2 p2=2/2[phone] tube=4L4B turn=p2");
   Outcomes expected;

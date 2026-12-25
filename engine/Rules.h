@@ -109,12 +109,13 @@ void reloadInto(GameState* state, std::uint8_t live, std::uint8_t blank, const R
 void shotDamage(PlayerState* player, int hit, const RuleConfig& config);
 
 /// The chance that a Burner Phone used by `seat` at a table of `playerCount`
-/// names each offset of a tube of `size` shells, indexed by offset. The
+/// seats, playing `mode`, names each offset of a tube of `size` shells, indexed by offset. The
 /// player's phone picks 1 to size - 1 and moves a pick of 7 to 6
-/// (BurnerPhone.gd 13-15); the dealer's, seat 2 at a two-seat table, picks 1 to
-/// size - 1 evenly (DealerIntelligence.gd 187-194). A tube of one shell gives
+/// (BurnerPhone.gd 13-15); the dealer's, seat 2 of a single-player table, picks 1 to
+/// size - 1 evenly (DealerIntelligence.gd 187-194). Multiplayer has no dealer,
+/// so every seat there has the player's phone. A tube of one shell gives
 /// nothing.
-std::array<double, kMaxShells> phoneOffsetWeights(int seat, int playerCount, int size);
+std::array<double, kMaxShells> phoneOffsetWeights(int seat, int playerCount, int size, Mode mode);
 
 /// Whether the seat to move is about to be skipped by handcuffs, and the state
 /// that results from consuming the skip. Callers apply this before asking for

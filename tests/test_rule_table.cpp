@@ -309,6 +309,20 @@ TEST(RuleTable, EveryMultiplayerSeatUsesThePlayersPhone) {
   }
 }
 
+TEST(RuleTable, TheSecondOfTwoMultiplayerSeatsUsesThePlayersPhone) {
+  // With eight shells a pick of the eighth becomes the seventh.
+  std::map<int, double> named;
+  for (const Outcome& outcome :
+       rules::apply(parse("p1=4/4 p2=4/4[phone] tube=4L4B turn=p2"), Action::use(Item::BurnerPhone),
+                    RuleConfig::multiplayer(2))) {
+    for (int at = 0; at < 8; ++at) {
+      if (outcome.state.tube.knows(1, at)) named[at] += outcome.probability;
+    }
+  }
+  EXPECT_NEAR(named[6], 2.0 / 7.0, 1e-12);
+  EXPECT_NEAR(named[7], 0.0, 1e-12);
+}
+
 // ---------------------------------------------------------------------------
 // The dealer's item scan
 // ---------------------------------------------------------------------------

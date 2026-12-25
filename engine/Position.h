@@ -5,6 +5,7 @@
 #include <utility>
 #include <vector>
 
+#include "engine/Config.h"
 #include "engine/Dealer.h"
 #include "engine/State.h"
 
@@ -48,12 +49,13 @@ struct ReadExpansion {
 /// left the tube and adds nothing. The pick follows the seat's own phone
 /// (rules::phoneOffsetWeights). Masks come in ascending order and masks with no
 /// chance are left out. A seat with no reads gives the single pair (0, 1).
-std::vector<std::pair<std::uint8_t, double>> readMasks(const Position& position, int seat);
+std::vector<std::pair<std::uint8_t, double>> readMasks(const Position& position, int seat,
+                                                       Mode mode);
 
 /// Every combination of the seats' read masks, taking the seats in ascending
 /// order and each seat's masks in ascending order, with the product of their
 /// chances. Reads by `advisedSeat` are left out: that seat saw where its own
 /// phone looked, so its reads belong in the tube's knowledge instead.
-std::vector<ReadExpansion> expandReads(const Position& position, int advisedSeat);
+std::vector<ReadExpansion> expandReads(const Position& position, int advisedSeat, Mode mode);
 
 }  // namespace bsr

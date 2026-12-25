@@ -163,7 +163,7 @@ std::vector<Outcome> applyItemEffect(const GameState& state, const Action& actio
       // not anybody has seen them. A tube of one shell names nothing, and the
       // phone is spent all the same (BurnerPhone.gd 32).
       const std::array<double, kMaxShells> weights =
-          phoneOffsetWeights(seat, state.playerCount, state.tube.size());
+          phoneOffsetWeights(seat, state.playerCount, state.tube.size(), config.mode);
       for (int offset = 1; offset < state.tube.size(); ++offset) {
         const double share = weights[static_cast<std::size_t>(offset)];
         if (share <= 0.0) continue;
@@ -515,14 +515,14 @@ void shotDamage(PlayerState* player, int hit, const RuleConfig& config) {
   player->hp = static_cast<std::uint8_t>(std::max(floor, player->hp - hit));
 }
 
-std::array<double, kMaxShells> phoneOffsetWeights(int seat, int playerCount, int size) {
+std::array<double, kMaxShells> phoneOffsetWeights(int seat, int playerCount, int size, Mode mode) {
   std::array<double, kMaxShells> weights{};
   if (size < 2) return weights;
   const double share = 1.0 / static_cast<double>(size - 1);
   for (int offset = 1; offset < size && offset < kMaxShells; ++offset) {
     weights[static_cast<std::size_t>(offset)] = share;
   }
-  const bool dealersPhone = playerCount == 2 && seat == 1;
+  const bool dealersPhone = mode != Mode::Multiplayer && playerCount == 2 && seat == 1;
   if (!dealersPhone && size == kMaxShells) {
     // The player's phone moves a pick of 7 to 6 (BurnerPhone.gd 13-15).
     weights[6] += weights[7];

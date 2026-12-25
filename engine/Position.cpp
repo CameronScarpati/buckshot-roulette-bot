@@ -6,7 +6,8 @@
 
 namespace bsr {
 
-std::vector<std::pair<std::uint8_t, double>> readMasks(const Position& position, int seat) {
+std::vector<std::pair<std::uint8_t, double>> readMasks(const Position& position, int seat,
+                                                       Mode mode) {
   const GameState& state = position.state;
   const int size = state.tube.size();
   std::map<std::uint8_t, double> masks;
@@ -16,7 +17,7 @@ std::vector<std::pair<std::uint8_t, double>> readMasks(const Position& position,
     const int atUse = read.sizeAtUse;
     const int gone = atUse - size;
     const std::array<double, kMaxShells> weights =
-        rules::phoneOffsetWeights(seat, state.playerCount, atUse);
+        rules::phoneOffsetWeights(seat, state.playerCount, atUse, mode);
     std::map<std::uint8_t, double> next;
     for (const auto& [mask, chance] : masks) {
       for (int pick = 1; pick < atUse && pick < kMaxShells; ++pick) {
@@ -37,11 +38,11 @@ std::vector<std::pair<std::uint8_t, double>> readMasks(const Position& position,
   return out;
 }
 
-std::vector<ReadExpansion> expandReads(const Position& position, int advisedSeat) {
+std::vector<ReadExpansion> expandReads(const Position& position, int advisedSeat, Mode mode) {
   std::vector<ReadExpansion> out(1);
   for (int seat = 0; seat < position.state.playerCount; ++seat) {
     if (seat == advisedSeat) continue;
-    const std::vector<std::pair<std::uint8_t, double>> masks = readMasks(position, seat);
+    const std::vector<std::pair<std::uint8_t, double>> masks = readMasks(position, seat, mode);
     std::vector<ReadExpansion> next;
     next.reserve(out.size() * masks.size());
     for (const ReadExpansion& base : out) {

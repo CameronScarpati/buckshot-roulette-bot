@@ -5,12 +5,9 @@
 
 #include <gtest/gtest.h>
 
-#include <map>
 #include <string>
-#include <utility>
 
 #include "engine/Notation.h"
-#include "engine/Rules.h"
 #include "engine/Table.h"
 #include "solver/Solver.h"
 
@@ -42,21 +39,6 @@ Table tableFrom(const Position& position, const TableOptions& options) {
   std::string error;
   EXPECT_TRUE(Table::fromPosition(position, options, &table, &error)) << error;
   return table;
-}
-
-/// Open: every multiplayer seat uses the player's phone (docs/RULES.md, "Items", Burner Phone).
-TEST(OpenDefects, DISABLED_TheSecondOfTwoMultiplayerSeatsUsesThePlayersPhone) {
-  // With eight shells a pick of the eighth becomes the seventh.
-  std::map<int, double> named;
-  for (const Outcome& outcome :
-       rules::apply(parse("p1=4/4 p2=4/4[phone] tube=4L4B turn=p2").state,
-                    Action::use(Item::BurnerPhone), RuleConfig::multiplayer(2))) {
-    for (int at = 0; at < 8; ++at) {
-      if (outcome.state.tube.knows(1, at)) named[at] += outcome.probability;
-    }
-  }
-  EXPECT_NEAR(named[6], 2.0 / 7.0, 1e-12);
-  EXPECT_NEAR(named[7], 0.0, 1e-12);
 }
 
 /// Open: the solver goes on from a written dealer= memory (docs/RULES.md, "The scripted dealer").

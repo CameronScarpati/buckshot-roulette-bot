@@ -843,7 +843,7 @@ static SolveResult solveAt(const Position& position, const RuleConfig& config,
   std::vector<GameState> starts;
   std::vector<double> weights;
   std::vector<dealer::Memory> memories;
-  for (const ReadExpansion& reads : expandReads(position, options.seat)) {
+  for (const ReadExpansion& reads : expandReads(position, options.seat, config.mode)) {
     int counted = 0;
     bool dropped = false;
     const std::vector<KnowledgeBranch> branches =

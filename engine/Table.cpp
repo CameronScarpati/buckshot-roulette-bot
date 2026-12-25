@@ -472,7 +472,7 @@ int Table::phoneOffset(const GameState& before, const GameState& after, int seat
   // The phone named a shell its user already knew. The branches for those
   // shells leave identical states, in the order of their offsets.
   const std::array<double, kMaxShells> weights =
-      rules::phoneOffsetWeights(seat, before.playerCount, size);
+      rules::phoneOffsetWeights(seat, before.playerCount, size, config_.mode);
   int seen = 0;
   for (int offset = 1; offset < size; ++offset) {
     const bool possible = anyOffset || weights[static_cast<std::size_t>(offset)] > 0.0;
