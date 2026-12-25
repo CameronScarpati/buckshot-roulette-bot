@@ -265,7 +265,7 @@ session "a dealer Inverter the counts foretold keeps the value" "$DEALER" \
   "~Your chance of being the last player standing: 0.3333"
 session "p1 flips the live chamber the dealer's Inverter wrote" "$DEALER" \
   "set p1=2/2[inv] p2=2/2[mg,inv] tube=2L2B turn=p2\nmg blank\nuse inv\nturn p1\nuse inv\nstate\n" \
-  "p1=2/2 p2=2/2 tube=2L2B turn=p1 known=p1:0B known=p2:0B"
+  "p1=2/2 p2=2/2 tube=2L2B turn=p1 flipped known=p1:0B known=p2:0B"
 # The story rules keep a blank the dealer saw before its Beer, so it can
 # invert a chamber it never looked at; a live one stays live.
 session "the dealer's Inverter keeps a live chamber it believed blank" "$STORY" \
