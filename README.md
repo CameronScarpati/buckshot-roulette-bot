@@ -278,7 +278,7 @@ is large. On one machine the solver's first move in this round took about two mi
 Two options change what the search does past the load in the tube. Neither is on by default.
 
 ```sh
-./build/advisor --position "p1=2/4[saw,mg] p2=4/4[beer,cuff] tube=2L3B turn=p1" --opponent dealer --reloads auto --deals 8
+./build/advisor --position "p1=2/4[saw,mg] p2=4/4[beer,cuff] tube=1L2B turn=p1" --opponent dealer --reloads auto --deals 4
 ```
 
 - `--reloads auto` searches through no reloads, then one, then two, up to six, and stops at the
@@ -291,9 +291,9 @@ Two options change what the search does past the load in the tube. Neither is on
   Every load the search looks through is paired with N such deals, and the answer averages over
   them. The N deals come from a fixed seed, so every position at one depth meets the same ones,
   as far as the types each hand may still be dealt allow, and two moves are compared over the
-  same futures. An average over N deals is an estimate, and
-  each deal multiplies the work past a reload, so a multiple of four, which gives each count of
-  2 to 5 the same weight, is the sensible choice.
+  same futures. An average over N deals is an estimate, and each deal multiplies the work past a
+  reload, so a multiple of four, which gives each count of 2 to 5 the same weight, is the
+  sensible choice.
 
 Both options work in `play` as well, and the `reloads auto` command does the same in an advisor
 session.
