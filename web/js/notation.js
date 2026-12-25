@@ -336,7 +336,9 @@ export function readPaste(text) {
       } else out.reloads = Number(v);
     } else if (flag === '--opponent') {
       const v = (value() ?? '').toLowerCase();
-      if (v === 'solver' || v === 'dealer') out.opponent = v;
+      // optimal is the advisor's older name for the solver.
+      if (v === 'solver' || v === 'optimal') out.opponent = 'solver';
+      else if (v === 'dealer') out.opponent = v;
       else out.errors.push(`--opponent takes solver or dealer, not "${v}".`);
     } else if (flag === '--seat') {
       seat = value() ?? '';

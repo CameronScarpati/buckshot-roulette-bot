@@ -785,6 +785,9 @@ expect(engine.newRound('story3', 9, 2, 'human').ok.seats[0].max === 5, 'story 3 
   const short = line(' --opponent dealer');
   expect(short.opponent === 'dealer' && short.reloads === 1, 'no --reloads sets 1 reload');
   told(short, 1, 'a line without --reloads');
+  const older = line(' --reloads 0 --opponent optimal');
+  expect(older.opponent === 'solver', '--opponent optimal means the solver');
+  told(older, 0, 'a line with --opponent optimal');
   const auto = line(' --opponent dealer --reloads auto');
   expect(auto.opponent === 'dealer' && auto.reloads === 1, '--reloads auto sets 1 reload');
   told(auto, 1, 'a line with --reloads auto');
