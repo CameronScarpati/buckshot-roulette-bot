@@ -351,6 +351,22 @@ TEST(JsonOutput, ARefusalIsAnAnswerWithTheFlagAndTheReason) {
   EXPECT_EQ(text(json, "nodes"), "0");
 }
 
+TEST(JsonOutput, ARefusalNamesTheSeatToMove) {
+  // Each is refused because phoned= names the advised seat, whoever moves.
+  const std::vector<std::pair<std::string, std::string>> cases = {
+      {"p1=2/2 p2=2/2 tube=1L1B turn=p1 phoned=p1@2", "p1"},
+      {"p1=2/2 p2=2/2 tube=1L1B turn=p2 phoned=p1@2", "p2"},
+      // A cuffed seat loses its turn, so the seat after it moves, as in an answer.
+      {"p1=2/2 p2=2/2 tube=1L1B turn=p1 cuffed=p1 phoned=p1@2", "p2"},
+      {"p1=2/2 p2=2/2 p3=2/2 tube=1L1B turn=p3 phoned=p1@2", "p3"},
+  };
+  for (const auto& [position, mover] : cases) {
+    const Json json = answer(position, "--mode mp");
+    EXPECT_EQ(text(json, "refused"), "true") << position;
+    EXPECT_EQ(text(json, "mover"), mover) << position;
+  }
+}
+
 TEST(JsonOutput, AnInvalidPositionIsOneLineOnStandardError) {
   const std::vector<std::pair<std::string, std::string>> cases = {
       {"p1=2/2 tube=1L1B", "a position needs at least two seats, as in p1=3/4 p2=3/4\n"},

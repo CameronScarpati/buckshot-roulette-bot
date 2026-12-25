@@ -808,6 +808,13 @@ static SolveResult solveAt(const Position& position, const RuleConfig& config,
     result.assumptions = "No such seat in this position.";
     return result;
   }
+  // A refusal names the seat to move too, and as in an answer that is the seat
+  // after one that loses its turn.
+  GameState toMove = state;
+  while (!toMove.needsReload() && rules::applyPendingSkip(&toMove)) {
+    if (toMove.roundOver()) break;
+  }
+  result.mover = toMove.current;
   if (options.opponent == OpponentModel::Dealer) {
     std::string reason;
     if (!dealerSupported(state, config, options, &reason)) {
