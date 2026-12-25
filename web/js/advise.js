@@ -2,7 +2,7 @@
 // becomes an editor; the panel holds the notation, the options and the answer.
 
 import { itemSvg } from './icons.js';
-import { chanceText, readTube } from './knowledge.js';
+import { chanceText, readWritten } from './knowledge.js';
 import { clonePosition, formatCommand, formatNotation, packTray, parseNotation, readPaste, seatOption, validatePosition } from './notation.js';
 import { renderRanking } from './ranking.js';
 import * as session from './session.js';
@@ -106,7 +106,7 @@ export function createAdvise({ table, panel }) {
     const p = st.pos;
     const m = model();
     const mover = p.turn;
-    const read = readTube(m.tube, (sh) => sh.knownBy.includes(mover), p.inverted);
+    const read = readWritten(m.tube, mover, p);
     const moverView = mover === 'p1' ? 'Your view' : `${names().p2}’s view`;
     const anyDeduced = read.shells.some((s, i) => s.how === 'deduced' && !m.tube.shells[i].known);
     renderTable(table, m, {

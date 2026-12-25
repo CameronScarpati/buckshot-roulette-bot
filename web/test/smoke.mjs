@@ -18,6 +18,7 @@ import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 
 import * as page from '../js/contract.js';
+import { readWritten } from '../js/knowledge.js';
 import {
   clonePosition,
   formatCommand,
@@ -759,6 +760,54 @@ expect(engine.newRound('story3', 9, 2, 'human').ok.seats[0].max === 5, 'story 3 
   const alone = readPaste(TEXT);
   expect(alone.opponent === null && alone.reloads === null, 'a position alone sets no option');
   told(alone, 0, 'a position alone');
+}
+
+// ---------------------------------------------------------------------------
+// What the seat to move can tell of the shells in a written position.
+// ---------------------------------------------------------------------------
+
+{
+  const read = (tokens) => {
+    const { pos } = parseNotation(`p1=4/4 p2=4/4 turn=p1 ${tokens}`);
+    const shells = Array.from({ length: pos.live + pos.blank }, (_, offset) => {
+      const knownBy = SEATS.filter((seat) => pos.known[seat][offset]);
+      return { offset, known: pos.known[knownBy[0]]?.[offset] ?? null, knownBy };
+    });
+    return readWritten({ live: pos.live, blank: pos.blank, shells }, pos.turn, pos);
+  };
+  const near = (a, b) => a !== null && Math.abs(a - b) <= 1e-9;
+  for (const [tokens, chance] of [
+    ['tube=2L3B', 0.4],
+    ['tube=2L3B inverted', 0.6],
+    ['tube=2L3B known=p2:0L', 0.4],
+    ['tube=2L3B known=p1:0L flipped', 1],
+    ['tube=2L3B known=p2:0L flipped', 0.8],
+    ['tube=3L1B known=p2:0B flipped', 0],
+    ['tube=0L5B known=p2:0B flipped', 0.8],
+  ]) {
+    expect(near(read(tokens).chance, chance), `${tokens}: the chamber is ${read(tokens).chance}`);
+  }
+  expect(
+    read('tube=0L5B known=p2:0B flipped').shells.every((shell) => shell.how === null),
+    'a flip seat 1 cannot see through settles no shell',
+  );
+}
+
+// The shell dialog says that a shell only the other seat has seen counts for
+// the answer without its type.
+{
+  const wins = (known) =>
+    engine
+      .advise(`p1=2/4[mg,saw] p2=4/4[beer,cuff] tube=2L3B turn=p1${known}`, 'solver', 0)
+      .ok.moves.map((move) => [move.label, move.win.toFixed(9)].join(' '))
+      .join();
+  expect(wins(' known=p2:1L') === wins(' known=p2:1B'), 'the type only the other seat has seen');
+  expect(wins(' known=p2:1L') !== wins(''), 'the other seat knowing a shell');
+  const dialog = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  expect(
+    dialog.includes('but the answer counts on the other seat knowing it.'),
+    'the shell dialog says what the other seat knowing a shell does',
+  );
 }
 
 // ---------------------------------------------------------------------------

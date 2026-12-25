@@ -52,6 +52,20 @@ export function readTube(tube, canSee, inverted = false) {
 }
 
 /**
+ * What the seat to move can tell in a written position. The counts there
+ * already carry the flip of a chamber some seat had seen. A seat that has not
+ * seen that chamber does not know what the flip made of it, so it reads the
+ * counts from before the flip and an inverted chamber.
+ */
+export function readWritten(tube, mover, { inverted, flipped }) {
+  const canSee = (sh) => sh.knownBy.includes(mover);
+  const chamber = tube.shells[0];
+  if (!flipped || !chamber?.known || canSee(chamber)) return readTube(tube, canSee, inverted);
+  const by = chamber.known === 'live' ? 1 : -1;
+  return readTube({ ...tube, live: tube.live - by, blank: tube.blank + by }, canSee, true);
+}
+
+/**
  * Follow the Inverter through a list of events. Returns the new flag: an
  * Inverter flips it, and a shot, a Beer or a new load clears it.
  */
