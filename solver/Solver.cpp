@@ -50,7 +50,8 @@ struct DealerHash {
     const dealer::Memory& memory = key.memory;
     const std::size_t packed =
         (memory.knows ? 1u : 0u) | static_cast<std::size_t>(memory.known) << 1u |
-        static_cast<std::size_t>(memory.target) << 3u | (memory.usedMedicine ? 1u : 0u) << 5u;
+        static_cast<std::size_t>(memory.target) << 3u | (memory.usedMedicine ? 1u : 0u) << 5u |
+        (memory.believed ? 1u : 0u) << 6u;
     h ^= packed + 0x9e3779b97f4a7c15ULL + (h << 6) + (h >> 2);
     return h;
   }
@@ -728,13 +729,11 @@ std::string refusalFor(const Position& position, const RuleConfig& config,
 }
 
 /// Whether the dealer's memory says it has seen the chamber. The memory then
-/// follows the chamber into every way it could have fallen. A memory that names
-/// another type than the chamber the dealer has seen is a belief left from the
-/// shell before it, which stays what it is however the chamber fell.
+/// follows the chamber into every way it could have fallen. A belief left from
+/// the shell before it stays what it is however the chamber fell.
 bool dealerSawChamber(const Position& position) {
-  const Tube& tube = position.state.tube;
-  return position.dealerMemory.knows && tube.knows(kDealerSeat, 0) &&
-         position.dealerMemory.known == tube.truth[0];
+  return position.dealerMemory.knows && !position.dealerMemory.believed &&
+         position.state.tube.knows(kDealerSeat, 0);
 }
 
 /// The memory the dealer's turn goes on with in one root start.

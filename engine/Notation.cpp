@@ -663,6 +663,7 @@ bool parseText(const std::string& text, bool whole, Position* position, std::str
         memory.knows = true;
         memory.known = Shell::Blank;
         memory.target = dealer::Target::Self;
+        memory.believed = true;
         break;
       case Core::AimSelf:
         memory.target = dealer::Target::Self;
@@ -685,12 +686,9 @@ bool parseText(const std::string& text, bool whole, Position* position, std::str
 /// The `dealer=` text for a memory, or empty for the memory a turn starts with.
 std::string dealerToken(const Position& position) {
   const dealer::Memory& memory = position.dealerMemory;
-  const Tube& tube = position.state.tube;
   std::string core;
-  if (memory.knows && memory.known == Shell::Live) {
-    core = "seen";
-  } else if (memory.knows && memory.known == Shell::Blank) {
-    core = tube.knows(1, 0) && tube.truth[0] == Shell::Blank ? "seen" : "believes:B";
+  if (memory.knows) {
+    core = memory.believed ? "believes:B" : "seen";
   } else if (!memory.knows && memory.target == dealer::Target::Self) {
     core = "aim:self";
   } else if (!memory.knows && memory.target == dealer::Target::Player) {

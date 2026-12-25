@@ -81,6 +81,7 @@ Memory believesBlank() {
   memory.knows = true;
   memory.known = Shell::Blank;
   memory.target = Target::Self;
+  memory.believed = true;
   return memory;
 }
 

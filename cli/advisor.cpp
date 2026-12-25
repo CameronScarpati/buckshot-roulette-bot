@@ -369,6 +369,26 @@ void sayUnpinned() {
                "knowing it.\n";
 }
 
+/// Flip the chamber by the `invert` edit, and let the dealer's memory of a
+/// chamber it knew follow the flip. A dealer that no longer knows the chamber,
+/// or could not hold the new type beside a sawed barrel, keeps only the mark
+/// for medicine taken this turn. A belief left by a Beer is about no chamber.
+void invertByHand(Session* session) {
+  Tube& tube = session->state.tube;
+  dealer::Memory& memory = session->narration.dealerMemory;
+  const bool follows = memory.knows && !memory.believed && tube.knows(kDealerSeat, 0);
+  if (unpinBeforeInversion(session)) sayUnpinned();
+  tube.invertChamber();
+  if (!follows) return;
+  memory.known = tube.truth[0];
+  memory.target = memory.known == Shell::Live ? dealer::Target::Player : dealer::Target::Self;
+  std::string ignored;
+  if (dealer::checkMemory(positionOf(*session), &ignored)) return;
+  const bool usedMedicine = memory.usedMedicine;
+  memory = dealer::Memory{};
+  memory.usedMedicine = usedMedicine;
+}
+
 /// Bring the narration up to date after an event moved the position on from
 /// `before`.
 void afterEvent(Session* session, const GameState& before, bool itemUse) {
@@ -406,10 +426,14 @@ dealer::Memory nextMemory(const Session& session, const GameState& passStart,
     memory.knows = true;
     memory.known = type;
     memory.target = type == Shell::Live ? dealer::Target::Player : dealer::Target::Self;
+    memory.believed = false;
   };
   // A chamber the dealer saw is whatever the record now says it is, which can
-  // differ from a stand-in typed before the shell showed itself.
-  if (memory.knows && before.tube.knows(kDealerSeat, 0)) learn(before.tube.truth[0]);
+  // differ from a stand-in typed before the shell showed itself. A belief left
+  // by a Beer is not about this chamber.
+  if (memory.knows && !memory.believed && before.tube.knows(kDealerSeat, 0)) {
+    learn(before.tube.truth[0]);
+  }
   const Item effect = action.isSteal() ? action.stolen : action.item;
   switch (effect) {
     case Item::MagnifyingGlass:
@@ -422,6 +446,8 @@ dealer::Memory nextMemory(const Session& session, const GameState& passStart,
         if (brain == dealer::Brain::Endless) {
           memory.knows = false;
           memory.known = Shell::Unknown;
+        } else {
+          memory.believed = true;
         }
       } else if (brain == dealer::Brain::Endless && memory.target == dealer::Target::None &&
                  shell == Shell::Blank) {
@@ -445,6 +471,7 @@ dealer::Memory nextMemory(const Session& session, const GameState& passStart,
         memory.knows = false;
         memory.known = Shell::Unknown;
         memory.target = dealer::Target::Player;
+        memory.believed = false;
       }
       break;
     case Item::Inverter:
@@ -899,8 +926,8 @@ bool recordDealerSaw(Session* session, const Action& action) {
   const dealer::Memory& memory = session->narration.dealerMemory;
   dealer::Brain brain = dealer::Brain::Endless;
   dealer::brainFor(session->config, &brain);
-  const bool sawChamber =
-      tube.knows(kDealerSeat, 0) && (memory.knows || brain == dealer::Brain::Endless);
+  const bool sawChamber = tube.knows(kDealerSeat, 0) &&
+                          ((memory.knows && !memory.believed) || brain == dealer::Brain::Endless);
   const bool lastShell = tube.size() == 1;
   if (!memory.knows && !sawChamber && !lastShell) {
     return applyWithOutcome(session, action, false, Shell::Unknown);
@@ -944,8 +971,9 @@ bool recordDealerInversion(Session* session, const Action& action) {
   const Tube& tube = session->state.tube;
   dealer::Brain brain = dealer::Brain::Endless;
   dealer::brainFor(session->config, &brain);
+  const dealer::Memory& memory = session->narration.dealerMemory;
   const bool knowsChamber = brain == dealer::Brain::Endless || tube.size() == 1 ||
-                            (session->narration.dealerMemory.knows && tube.knows(kDealerSeat, 0));
+                            (memory.knows && !memory.believed && tube.knows(kDealerSeat, 0));
   if (knowsChamber) {
     std::string why;
     if (!showChamber(session, Shell::Blank, &why)) {
@@ -1847,8 +1875,7 @@ int runAdvisor(int argc, char** argv) {
       if (command == "saw") {
         session.state.tube.sawed = true;
       } else {
-        if (unpinBeforeInversion(&session)) sayUnpinned();
-        session.state.tube.invertChamber();
+        invertByHand(&session);
       }
       printBoard(session);
       continue;

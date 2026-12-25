@@ -229,7 +229,10 @@ DEALER_POSITIONS = [
 # Dealer memories that only one of the Dealer's brains can reach, checked only
 # under that --mode.
 DEALER_MODE_POSITIONS = {
-    "story": ["p1=2/2 p2=2/2[saw] tube=2L2B turn=p2 dealer=believes:B"],
+    "story": ["p1=2/2 p2=2/2[saw] tube=2L2B turn=p2 dealer=believes:B",
+              # The belief beside a blank the Dealer has seen: it does not follow
+              # the chamber as p1 redraws it.
+              "p1=2/2 p2=2/2[saw] tube=2L2B turn=p2 known=p2:0B dealer=believes:B"],
     "don": ["p1=2/2 p2=2/2 tube=2L2B turn=p2 dealer=aim:self"],
 }
 

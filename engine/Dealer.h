@@ -68,6 +68,9 @@ struct Memory {
   Shell known = Shell::Unknown;  ///< Unknown when it knows nothing
   Target target = Target::None;
   bool usedMedicine = false;
+  /// `known` is a blank the story rules kept through a Beer that ejected it, so
+  /// it says nothing about the chamber and stays until the dealer looks again.
+  bool believed = false;
 
   bool operator==(const Memory& other) const;
 };
