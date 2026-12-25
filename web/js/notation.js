@@ -6,8 +6,8 @@
 // is the order of its tray here: copies of an item next to each other are one
 // choice, and copies apart are separate ones. Printing follows the engine:
 // flags in its order, and the tube always with both counts (tube=1L0B, never
-// tube=1L). flipped, listcigs, phoned= and dealer= are kept as read and printed
-// back; the table does not show them.
+// tube=1L). flipped, listcigs, load=, tally=, phoned= and dealer= are kept as
+// read and printed back; the table does not show them.
 
 import { ITEM_TOKENS, ITEMS } from './vocab.js';
 
@@ -34,6 +34,8 @@ export function emptyPosition() {
     flipped: false,
     known: { p1: {}, p2: {} },
     listCigs: false,
+    load: null,
+    tally: { p1: {}, p2: {} },
     phoned: { p1: [], p2: [] },
     dealer: null,
   };
@@ -44,8 +46,31 @@ export function clonePosition(pos) {
     ...pos,
     seats: pos.seats.map((s) => ({ ...s, items: [...s.items] })),
     known: { p1: { ...pos.known.p1 }, p2: { ...pos.known.p2 } },
+    tally: { p1: { ...pos.tally.p1 }, p2: { ...pos.tally.p2 } },
     phoned: { p1: [...pos.phoned.p1], p2: [...pos.phoned.p2] },
   };
+}
+
+/** Read the value of load=: '3', or '5:2L3B:4' from the fifth load on. Returns null when it is neither. */
+function readLoad(value) {
+  if (/^[1-4]$/.test(value)) return value;
+  const m = /^5:(\d+)l(\d+)b:(\d+)$/.exec(value);
+  if (!m) return null;
+  const [live, blank, items] = m.slice(1).map(Number);
+  if (live < 1 || blank < 1 || live + blank > MAX_SHELLS || items > TRAY) return null;
+  return `5:${live}L${blank}B:${items}`;
+}
+
+/** Read the list of a tally=, such as cig-1,adr+2, as {cig: -1, adr: 2}. Returns null when it is not one. */
+function readTally(list) {
+  const out = {};
+  for (const part of list.split(',')) {
+    const m = /^([a-z]+)([+-])(\d+)$/.exec(part);
+    const by = m ? Number(m[3]) : 0;
+    if (!m || !ITEM_TOKENS.includes(m[1]) || m[1] in out || by < 1 || by > 64) return null;
+    out[m[1]] = m[2] === '-' ? -by : by;
+  }
+  return out;
 }
 
 /** Whether a seat has seen the chamber. */
@@ -68,7 +93,7 @@ export function parseNotation(text) {
   pos.live = 0;
   pos.blank = 0;
   const errors = [];
-  const given = { p1: false, p2: false, tube: false, turn: false, dir: false, dealer: false, phonedp1: false, phonedp2: false };
+  const given = { p1: false, p2: false, tube: false, turn: false, dir: false, dealer: false, load: false, tallyp1: false, tallyp2: false, phonedp1: false, phonedp2: false };
   // Allow spaces inside item brackets: "[saw, beer]". A list that never closes
   // stops at the next one, so that only its own seat is refused.
   const src = String(text ?? '').replace(/\[[^[\]]*\]/g, (m) => m.replace(/\s+/g, ''));
@@ -163,6 +188,29 @@ export function parseNotation(text) {
       knownTokens.push({ raw, value });
     } else if (tok === 'listcigs') {
       pos.listCigs = true;
+    } else if (key === 'load') {
+      // Which of the round's loads the tube holds.
+      if (given.load) {
+        errors.push('load is given twice.');
+        continue;
+      }
+      given.load = true;
+      pos.load = readLoad(value);
+      if (!pos.load) errors.push(`load must look like load=3, or load=5:2L3B:4 for the fifth load or a later one, not "${raw}".`);
+    } else if (key === 'tally') {
+      // How far the game's count of a seat's items stands from its tray.
+      const m = /^(p[12]):(.*)$/.exec(value);
+      const gaps = m && readTally(m[2]);
+      if (!gaps) {
+        errors.push(`tally must look like tally=p1:cig-1 or tally=p2:adr+1,cig-1, not "${raw}".`);
+        continue;
+      }
+      if (given[`tally${m[1]}`]) {
+        errors.push(`tally is given twice for ${m[1]}.`);
+        continue;
+      }
+      given[`tally${m[1]}`] = true;
+      pos.tally[m[1]] = gaps;
     } else if (key === 'phoned') {
       // A seat used a Burner Phone this load at these tube sizes, and the
       // reader never saw where it looked.
@@ -334,6 +382,12 @@ function itemList(items) {
   return items.filter(Boolean).join(',');
 }
 
+function tallyList(map) {
+  return ITEM_TOKENS.filter((t) => map[t])
+    .map((t) => `${t}${map[t] > 0 ? '+' : ''}${map[t]}`)
+    .join(',');
+}
+
 function knownList(map) {
   return Object.keys(map)
     .map(Number)
@@ -362,6 +416,11 @@ export function formatNotation(pos) {
     if (list) parts.push(`known=${seat}:${list}`);
   }
   if (pos.listCigs) parts.push('listcigs');
+  if (pos.load) parts.push(`load=${pos.load}`);
+  for (const seat of SEATS) {
+    const list = tallyList(pos.tally[seat]);
+    if (list) parts.push(`tally=${seat}:${list}`);
+  }
   for (const seat of SEATS) if (pos.phoned[seat].length) parts.push(`phoned=${seat}@${pos.phoned[seat].join(',')}`);
   if (pos.dealer) parts.push(`dealer=${pos.dealer}`);
   return parts.join(' ');

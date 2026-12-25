@@ -8,16 +8,16 @@
 // that advance() plays the move rank() puts first, plays rounds with and
 // without rankings to check that rank() leaves the round alone, checks every
 // value against the shapes the page reads (here, and again with the page's
-// own checks in web/js/contract.js), checks the errors and refusals,
-// and compares advise() at reloads 0 with the native advisor's --json answer
-// to 1e-9.
+// own checks in web/js/contract.js), checks the errors and refusals, checks
+// what the page itself makes of positions, and compares advise() at reloads 0
+// with the native advisor's --json answer to 1e-9.
 
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 
 import * as page from '../js/contract.js';
-import { formatNotation, parseNotation } from '../js/notation.js';
+import { clonePosition, formatNotation, parseNotation } from '../js/notation.js';
 
 const [folder, advisor, roundsArg] = process.argv.slice(2);
 if (!folder || !advisor) {
@@ -219,6 +219,11 @@ function checkView(view) {
     );
     expect((shell.known === null) === (shell.knownBy.length === 0), `shell ${i} known and knownBy`);
   });
+  const written = parseNotation(view.notation);
+  expect(
+    written.ok && formatNotation(written.pos) === view.notation,
+    `the page reads ${view.notation} back: ${written.errors.join(' ')}`,
+  );
   expect([null, 'p1', 'p2'].includes(view.toMove), `view.toMove is ${view.toMove}`);
   expect(typeof view.over === 'boolean', 'view.over');
   expect(view.over === (view.winner !== null), 'view.over and view.winner disagree');
@@ -668,6 +673,16 @@ expect(engine.newRound('story3', 9, 2, 'human').ok.seats[0].max === 5, 'story 3 
     ['p1=4/4[saw p2=4/4[mg] tube=2L3B turn=p1', unclosed('p1')],
     ['p1=4/4 p2=4/4[ tube=2L3B turn=p1', unclosed('p2')],
     ['p1=4/4 tube=2L3B turn=p1 p2=4/4[saw,beer', unclosed('p2')],
+    ...['load=0', 'load=5', 'load=2:2L3B:4', 'load=5:0L3B:4', 'load=5:2L3B:9'].map((token) => [
+      `p1=4/4 p2=4/4 tube=2L3B turn=p1 ${token}`,
+      `load must look like load=3, or load=5:2L3B:4 for the fifth load or a later one, not "${token}".`,
+    ]),
+    ['p1=4/4 p2=4/4 tube=2L3B turn=p1 load=2 load=3', 'load is given twice.'],
+    ...['tally=p1:cig', 'tally=p3:cig-1', 'tally=p1:cig-0', 'tally=p1:cig-1,cig+1'].map((token) => [
+      `p1=4/4 p2=4/4 tube=2L3B turn=p1 ${token}`,
+      `tally must look like tally=p1:cig-1 or tally=p2:adr+1,cig-1, not "${token}".`,
+    ]),
+    ['p1=4/4 p2=4/4 tube=2L3B turn=p1 tally=p1:cig-1 tally=p1:adr+1', 'tally is given twice for p1.'],
   ];
   for (const [text, why] of refusedTexts) {
     const read = parseNotation(text);
@@ -684,12 +699,26 @@ expect(engine.newRound('story3', 9, 2, 'human').ok.seats[0].max === 5, 'story 3 
     'p1=4/4[saw,beer] p2=4/4 tube=2L3B turn=p1 inverted',
     'p1=4/4 p2=4/4[mg] tube=2L3B turn=p1 inverted known=p1:1L',
     'p1=4/4 p2=4/4 tube=2L3B turn=p1 flipped known=p1:0L',
+    'p1=4/4[cig,saw] p2=4/4 tube=2L3B turn=p1 listcigs load=3 tally=p1:cig-1',
+    'p1=4/4[cig] p2=4/4[mg] tube=2L3B turn=p1 load=5:2L3B:4 tally=p1:cig-1,adr+2 tally=p2:beer+1 phoned=p2@5',
   ]) {
     const read = parseNotation(text);
     expect(read.ok && formatNotation(read.pos) === text, `the page reads ${text} back`);
     expect(engine.advise(text, 'solver', 0).ok.refused === null, `the engine reads ${text}`);
   }
   expect(parseNotation('p1=4/4[saw, beer] p2=4/4[] tube=2L3B').ok, 'the page reads a spaced list');
+
+  // Emptying a tray in the editor leaves the tally of the item that was in it.
+  const text = 'p1=4/4[cig] p2=4/4 tube=2L3B turn=p1 load=2 tally=p1:cig-1';
+  const read = parseNotation(text).pos;
+  const edited = clonePosition(read);
+  edited.seats[0].items.fill(null);
+  edited.tally.p1.adr = 1;
+  expect(formatNotation(read) === text, 'an edit leaves the position it was copied from');
+  expect(
+    engine.advise(formatNotation(edited), 'dealer', 0).ok.refused === null,
+    `the engine answers ${formatNotation(edited)}`,
+  );
 }
 
 // ---------------------------------------------------------------------------
