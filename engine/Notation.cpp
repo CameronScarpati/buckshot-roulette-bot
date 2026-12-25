@@ -308,7 +308,10 @@ bool parseText(const std::string& text, bool whole, Position* position, std::str
       return false;
     }
     if (value.empty() && (key == "turn" || key == "cuffed" || key == "skipped")) {
-      *error = key + " must name a seat, as in " + key + "=p2";
+      *error = key;
+      *error += " must name a seat, as in ";
+      *error += key;
+      *error += "=p2";
       return false;
     }
     if (key == "sawed") {
