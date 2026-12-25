@@ -33,18 +33,6 @@ SolveResult solveText(const std::string& text, const RuleConfig& config, Opponen
   return solve(parse(text), config, options(opponent, reloads));
 }
 
-/// Open: the solver goes on from a written dealer= memory (docs/RULES.md, "The scripted dealer").
-TEST(OpenDefects, DISABLED_ADealerThatBelievesTheChamberBlankActsOnIt) {
-  // Believing a blank, the dealer shoots itself. The chamber is live half the time, which kills
-  // it: 1. Otherwise one live shell is left, the dealer knows it and shoots p1: 0.
-  // 1/2 * 1 + 1/2 * 0 = 1/2.
-  const SolveResult result =
-      solveText("p1=1/4 p2=1/4 tube=1L1B turn=p2 known=p2:0L dealer=believes:B",
-                RuleConfig::storyRound(2), OpponentModel::Dealer, 0);
-  ASSERT_FALSE(result.refused) << result.assumptions;
-  EXPECT_NEAR(result.value, 0.5, 1e-12);
-}
-
 /// Open: another seat ranks its moves by what it can see (docs/RULES.md, "What is not modelled").
 TEST(OpenDefects, DISABLED_AnUnheardPhoneDoesNotShowTheOtherSeatWhatOnlyWeSaw) {
   // p2 heard shell 2, 3 or 4, a third each, and has not seen that p1 knows shell 2 is live.

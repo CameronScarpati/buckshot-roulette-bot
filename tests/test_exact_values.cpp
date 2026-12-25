@@ -666,5 +666,16 @@ TEST(ExactValues, ALoadFreesTheRestrainedSeatThatIsToMove) {
   EXPECT_NEAR(solveText(position + " cuffed=p2", config, optimal(1)).value, 2.0 / 3.0, 1e-12);
 }
 
+TEST(ExactValues, ADealerThatBelievesTheChamberBlankActsOnIt) {
+  // Believing a blank, the dealer shoots itself. The chamber is live half the time, which kills
+  // it: 1. Otherwise one live shell is left, the dealer knows it and shoots p1: 0.
+  // 1/2 * 1 + 1/2 * 0 = 1/2.
+  const SolveResult result =
+      solveText("p1=1/4 p2=1/4 tube=1L1B turn=p2 known=p2:0L dealer=believes:B",
+                RuleConfig::storyRound(2), dealer());
+  ASSERT_FALSE(result.refused) << result.assumptions;
+  EXPECT_NEAR(result.value, 0.5, 1e-12);
+}
+
 }  // namespace
 }  // namespace bsr

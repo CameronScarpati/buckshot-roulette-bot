@@ -728,9 +728,13 @@ std::string refusalFor(const Position& position, const RuleConfig& config,
 }
 
 /// Whether the dealer's memory says it has seen the chamber. The memory then
-/// follows the chamber into every way it could have fallen.
+/// follows the chamber into every way it could have fallen. A memory that names
+/// another type than the chamber the dealer has seen is a belief left from the
+/// shell before it, which stays what it is however the chamber fell.
 bool dealerSawChamber(const Position& position) {
-  return position.dealerMemory.knows && position.state.tube.knows(kDealerSeat, 0);
+  const Tube& tube = position.state.tube;
+  return position.dealerMemory.knows && tube.knows(kDealerSeat, 0) &&
+         position.dealerMemory.known == tube.truth[0];
 }
 
 /// The memory the dealer's turn goes on with in one root start.
