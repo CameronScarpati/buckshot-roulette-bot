@@ -149,6 +149,30 @@ TEST(DealerOrder, AStealRemovesTheFirstCopy) {
   }
 }
 
+TEST(DealerOrder, AStolenPhoneIsTheFirstCopy) {
+  const std::vector<Branch> branches =
+      pass(parse("p1=2/2[phone,mg,phone] p2=2/2[adr] tube=1L2B turn=p2"), Brain::Endless);
+  ASSERT_FALSE(branches.empty());
+  for (const Branch& branch : branches) {
+    EXPECT_TRUE(stole(branch, Item::BurnerPhone));
+    EXPECT_TRUE(startsWith(notation::print(branch.state), "p1=2/2[mg,phone] p2=2/2 "))
+        << notation::print(branch.state);
+  }
+}
+
+TEST(DealerOrder, TheSawCoinSpendsTheDealersOwnSawFirst) {
+  const std::vector<Branch> branches =
+      pass(parse("p1=2/2[saw] p2=2/2[saw,adr] tube=2L1B turn=p2"), Brain::Endless);
+  double sawed = 0.0;
+  for (const Branch& branch : branches) {
+    if (!branch.state.tube.sawed) continue;
+    sawed += branch.probability;
+    EXPECT_TRUE(startsWith(notation::print(branch.state), "p1=2/2[saw] p2=2/2[adr] "))
+        << notation::print(branch.state);
+  }
+  EXPECT_GT(sawed, 0.0);
+}
+
 // ---------------------------------------------------------------------------
 // The item list kept from the previous pass
 // ---------------------------------------------------------------------------

@@ -196,6 +196,14 @@ TEST(RuleTable, AMultiplayerLoadKeepsTheTurnReleasesJammersAndSkipsTheDead) {
     EXPECT_EQ(load.state.players[2].itemCount(), 2);
     EXPECT_EQ(load.state.players[3].itemCount(), 2);
   }
+
+  // Told to start from the first seat, a load passes over it once it is dead.
+  RuleConfig first = RuleConfig::multiplayer(3, 2);
+  first.reloadTurn = ReloadTurn::PlayerFirst;
+  const std::vector<Outcome> passed =
+      rules::reloadOutcomes(parse("p1=0/2 p2=2/2 p3=2/2 tube=0L0B turn=p3"), first, true);
+  ASSERT_FALSE(passed.empty());
+  for (const Outcome& load : passed) EXPECT_EQ(load.state.current, 1);
 }
 
 TEST(RuleTable, AFiredShellIsPublic) {
@@ -375,6 +383,8 @@ TEST(RuleTable, EachItemOfTheScanWaitsForItsCondition) {
       {"p1=2/4 p2=4/4[med] tube=2L2B turn=p2", fresh, "shot"},
       {"p1=2/4 p2=1/4[med] tube=2L2B turn=p2", fresh, "shot"},
       {"p1=2/4 p2=2/4[med] tube=2L2B turn=p2", dosed, "shot"},
+      {"p1=2/4 p2=2/4[med,cig] tube=2L2B turn=p2", fresh, "cig"},
+      {"p1=2/4[cig] p2=2/4[med] tube=2L2B turn=p2 listcigs", fresh, "shot"},
       {"p1=2/4 p2=4/4[beer] tube=2L2B turn=p2", fresh, "beer"},
       {"p1=2/4 p2=4/4[beer] tube=2L2B turn=p2" + sawBlank, blank, "beer"},
       {"p1=2/4 p2=4/4[beer] tube=2L2B turn=p2" + sawLive, live, "shot"},
