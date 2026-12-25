@@ -868,13 +868,12 @@ expect(engine.newRound('story3', 9, 2, 'human').ok.seats[0].max === 5, 'story 3 
   const SEED = field('input', 'text');
 
   app.mode = 'watch';
-  const watch = createWatch({
-    table: element(),
-    panel: panel({
-      '#w-form': roundForm('don', 5),
-      'input[name="w-speed"]:checked': element({ value: 'normal' }),
-    }),
+  const watchForm = roundForm('don', 5);
+  const watchPanel = panel({
+    '#w-form': watchForm,
+    'input[name="w-speed"]:checked': element({ value: 'normal' }),
   });
+  const watch = createWatch({ table: element(), panel: watchPanel });
   const watched = watch.state;
   const idle = () => Boolean(watched.view) && !watched.busy && !watched.rankBusy;
   watch.enter();
@@ -918,11 +917,39 @@ expect(engine.newRound('story3', 9, 2, 'human').ok.seats[0].max === 5, 'story 3 
   const last = steps();
   await browser.until(() => false);
   expect(steps() === last && !watched.playing, 'Pause stops the steps');
+
+  // New round pressed while the ranking of the old one is still out.
+  const deal = (form, seed) => {
+    form.elements.seed.value = String(seed);
+    for (const handler of form.on.submit) handler({ preventDefault() {} });
+  };
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  deal(watchForm, 5);
+  expect(await browser.until(idle), 'Watch deals another round');
+  await browser.press('s');
+  browser.hold();
+  expect(await browser.until(() => watched.rankBusy), 'the ranking after a step is out');
+  watched.restoring = 'Restoring this round.';
+  deal(watchForm, 7);
+  expect(watched.restoring === '', 'New round in Watch ends the word on a replay');
+  await browser.release();
+  expect(watched.ranking === null, 'a late ranking stays off the new round');
+  expect(await browser.until(() => idle() && watched.ranking), 'the new round is loaded and ranked');
+  expect(same(watched.ranking, engine.rank().ok), 'the ranking shown is of the new round');
+  expect(watchPanel.querySelector('#w-step').disabled === false, 'Step can be pressed on the new round');
+  {
+    const before = steps();
+    await browser.press('s');
+    expect(await browser.until(idle), 'a step on the new round ends');
+    expect(steps() === before + 1, 'Step plays on the new round');
+  }
   watch.leave();
 
   app.mode = 'play';
   const board = element();
-  const play = createPlay({ table: board, panel: panel({ '#p-form': roundForm('don', 5) }) });
+  const playForm = roundForm('don', 5);
+  const playPanel = panel({ '#p-form': playForm });
+  const play = createPlay({ table: board, panel: playPanel });
   const played = play.state;
   const myTurn = () => played.view?.toMove === 'p1' && !played.busy;
   play.enter();
@@ -950,6 +977,20 @@ expect(engine.newRound('story3', 9, 2, 'human').ok.seats[0].max === 5, 'story 3 
   expect(played.hint === null && !played.hintBusy, 'a late hint stays off the next position');
   await browser.press('h');
   expect(played.hint?.moves.length === played.view.legal.length, 'the next hint is shown');
+
+  // New round pressed while a hint is still being worked out.
+  browser.hold();
+  await browser.press('h');
+  expect(played.hintBusy, 'another hint is being worked out');
+  played.restoring = 'Restoring this round.';
+  deal(playForm, 1);
+  expect(played.restoring === '', 'New round in Play ends the word on a replay');
+  await browser.release();
+  expect(await browser.until(myTurn), 'Play deals another round');
+  expect(played.hint === null, 'a late hint stays off the new round');
+  expect(playPanel.querySelector('#p-hint').disabled === false, 'Hint can be pressed on the new round');
+  await browser.press('h');
+  expect(same(played.hint, engine.rank().ok), 'the hint shown is of the new round');
   play.leave();
   browser.leave();
 }

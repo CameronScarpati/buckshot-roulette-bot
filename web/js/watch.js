@@ -300,6 +300,8 @@ export function createWatch({ table, panel, openInAdvise }) {
     st.playing = false;
     st.busy = true;
     st.ranking = null;
+    st.rankBusy = false;
+    st.restoring = '';
     st.played = null;
     st.spent = [];
     st.inv = false;

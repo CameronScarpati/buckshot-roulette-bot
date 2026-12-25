@@ -405,6 +405,8 @@ export function createPlay({ table, panel, openInAdvise }) {
     const gen = st.gen;
     st.sel = null;
     st.hint = null;
+    st.hintBusy = false;
+    st.restoring = '';
     st.spent = [];
     st.inv = false;
     st.dnote = null;
