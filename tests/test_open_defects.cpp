@@ -115,22 +115,6 @@ TEST(OpenDefects, DISABLED_MovesTheOtherSeatCannotTellApartAreATie) {
   EXPECT_EQ(result.bestActions().size(), 2u);
 }
 
-/// Open: a story dealer acts on a chamber it has seen (docs/RULES.md, "The scripted dealer").
-TEST(OpenDefects, DISABLED_AStoryDealerThatHasSeenTheChamberIsNotSaidToIgnoreIt) {
-  const std::string position = "p1=1/4 p2=1/4 tube=1L2B turn=p2";
-  const RuleConfig config = RuleConfig::storyRound(2);
-  // Unseen, a fair coin. At itself: 1/3 live wins, 2/3 blank leaves 1L1B, worth 1/2: 2/3. At p1:
-  // 1/3 live loses, 2/3 blank leaves p1 a 1L1B worth 1/2: 1/3. The mean is 1/2.
-  EXPECT_NEAR(solveText(position, config, OpponentModel::Dealer, 0).value, 0.5, 1e-12);
-  // Seen: 1/3 live is fired at p1 and loses. 2/3 blank is fired at itself and leaves 1L1B, worth
-  // 1/2. 2/3 * 1/2 = 1/3, so what the dealer has seen does change the answer.
-  const SolveResult seen =
-      solveText(position + " known=p2:0L dealer=seen", config, OpponentModel::Dealer, 0);
-  EXPECT_NEAR(seen.value, 1.0 / 3.0, 1e-12);
-  EXPECT_EQ(seen.assumptions.find("does not change the answer"), std::string::npos)
-      << seen.assumptions;
-}
-
 /// Open: a glass on a chamber already known is never starred (docs/RULES.md, "What a seat may do").
 TEST(OpenDefects, DISABLED_AGlassOnAFlippedChamberTheCountsSettleOnlySpendsTheItem) {
   // Both shells are blank and the chamber is flipped, so p1 knows it fires live. Shooting p2

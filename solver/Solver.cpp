@@ -743,8 +743,10 @@ void canonicalRoot(GameState* state, const SolveOptions& options) {
 
 /// What the answer did with shells another seat has looked at, appended to the
 /// assumptions whenever there were any.
-std::string knowledgeNote(const SolveResult& result, const RuleConfig& config,
-                          const SolveOptions& options) {
+/// `position` is the one asked about, whose memory says whether the dealer is
+/// acting on a chamber it has seen.
+std::string knowledgeNote(const SolveResult& result, const Position& position,
+                          const RuleConfig& config, const SolveOptions& options) {
   if (result.opponentKnownShells <= 0) return "";
   const bool scripted = options.opponent == OpponentModel::Dealer;
   dealer::Brain brain = dealer::Brain::Endless;
@@ -756,6 +758,11 @@ std::string knowledgeNote(const SolveResult& result, const RuleConfig& config,
   if (result.opponentKnowledgeDropped) {
     extra << ", which is more than this answer averages over, so they are treated as seen "
              "by nobody and the opponent is modelled weaker than it is";
+  } else if (scripted && brain == dealer::Brain::Story && dealerSawChamber(position) &&
+             !position.state.tube.sawed && !position.state.tube.knows(options.seat, 0)) {
+    // A sawed barrel would have shown every seat the chamber the dealer saw.
+    extra << ", and the answer is the average over how those could have fallen, against a "
+             "dealer that acts on the chamber it has seen this turn";
   } else if (scripted && brain == dealer::Brain::Story) {
     // Only the endless rules deduce the chamber from shells seen before the
     // turn, so the story dealer plays the same whichever way they fell.
@@ -859,7 +866,7 @@ static SolveResult solveAt(const Position& position, const RuleConfig& config,
     result.budgetReached = search.budgetReached();
     result.nodeLimitHit = search.nodeLimitHit();
     result.truncated = search.truncated();
-    result.assumptions += knowledgeNote(result, config, options);
+    result.assumptions += knowledgeNote(result, position, config, options);
     if (result.nodeLimitHit) result.assumptions += kStoppedEarly;
   };
   if (first.roundOver()) {
