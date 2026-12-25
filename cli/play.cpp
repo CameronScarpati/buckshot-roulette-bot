@@ -312,9 +312,10 @@ Action watchedSolverMove(const Table& table, const RuleConfig& config, const Opt
               << fixed(level ? top : entry.value, decimals);
     if (entry.spendsOnly) {
       std::cout << "   (only spends the item";
-      const SpendReason reason = i == 0 ? spendReason(table.state(), kPlayerSeat, entry.action,
-                                                      config, options.reloadBudget)
-                                        : SpendReason::None;
+      const SpendReason reason = i == 0
+                                     ? spendReason(table.state(), kPlayerSeat, entry.action, config,
+                                                   options.reloadBudget, options.dealSamples)
+                                     : SpendReason::None;
       if (reason == SpendReason::Adrenaline) {
         std::cout << ", which keeps it from the dealer's Adrenaline";
       } else if (reason == SpendReason::Room) {

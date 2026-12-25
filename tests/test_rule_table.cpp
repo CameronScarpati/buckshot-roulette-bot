@@ -480,6 +480,20 @@ TEST(RuleTable, SpendingAnItemForNothingHasTwoReasons) {
       << "a deal of four does not fit beside seven";
   EXPECT_EQ(spendReason(fits, 0, smoke, config, 1), SpendReason::None)
       << "a deal of four fits beside four";
+
+  EXPECT_EQ(spendReason(fits, 0, smoke, config, 1, 2), SpendReason::None)
+      << "two drawn deals hold two and three items";
+  EXPECT_EQ(spendReason(fits, 0, smoke, config, 1, 4), SpendReason::Room)
+      << "one of four drawn deals holds five items";
+  const std::string five = "p1=4/4[" + four + ",saw] p2=4/4 tube=1L1B turn=p1";
+  for (const int samples : {0, 4}) {
+    EXPECT_EQ(spendReason(parse(five), 0, smoke, config, 1, samples), SpendReason::Room);
+    EXPECT_EQ(spendReason(parse(five + " load=5:1L1B:2"), 0, smoke, config, 1, samples),
+              SpendReason::None)
+        << "the fifth load dealt two items, and so does every load after it";
+    EXPECT_EQ(spendReason(parse(five + " load=5:1L1B:4"), 0, smoke, config, 1, samples),
+              SpendReason::Room);
+  }
 }
 
 TEST(RuleTable, FromTheFifthLoadTheAnswerNamesTheItemCountThatRepeats) {

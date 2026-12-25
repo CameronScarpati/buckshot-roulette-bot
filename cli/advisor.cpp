@@ -1090,11 +1090,12 @@ bool looksMidDealerTurn(const GameState& state, int seat) {
 /// first, ahead of every move that does something, the note names the rule
 /// that makes spending it worth more than keeping it.
 std::string spendNote(const SolveResult& result, const ActionValue& entry, const GameState& state,
-                      const RuleConfig& config, int reloads, bool first) {
+                      const RuleConfig& config, const SolveOptions& options, bool first) {
   if (!entry.spendsOnly) return "";
   std::string note = "only spends the item";
   if (!first) return note;
-  switch (spendReason(state, result.mover, entry.action, config, reloads)) {
+  switch (spendReason(state, result.mover, entry.action, config, options.reloadBudget,
+                      options.dealSamples)) {
     case SpendReason::Adrenaline:
       note += ", which keeps it from another seat's Adrenaline";
       break;
@@ -1108,11 +1109,12 @@ std::string spendNote(const SolveResult& result, const ActionValue& entry, const
 }
 
 /// `narratedMidTurn` is set when the narration recorded the dealer using an
-/// item in the turn it is still taking. `reloads` is the budget the answer
-/// looked through.
+/// item in the turn it is still taking. `options` are the ones the answer was
+/// searched under.
 void printRanking(const SolveResult& result, const Position& position, const RuleConfig& config,
-                  int seat, OpponentModel opponent, int reloads, bool narratedMidTurn) {
+                  const SolveOptions& options, bool narratedMidTurn) {
   const GameState& state = position.state;
+  const int seat = options.seat;
   if (result.refused) {
     std::cout << result.assumptions << "\n";
     return;
@@ -1158,7 +1160,7 @@ void printRanking(const SolveResult& result, const Position& position, const Rul
     printFooter();
     return;
   }
-  if (result.ranked.empty() && opponent == OpponentModel::Dealer && result.mover != seat) {
+  if (result.ranked.empty() && options.opponent == OpponentModel::Dealer && result.mover != seat) {
     // The dealer does not choose between moves, so there is nothing to rank,
     // but the position still has a worth to the advised seat.
     std::cout << "\nAdvising seat p" << (seat + 1) << ". The dealer (p" << (result.mover + 1)
@@ -1222,7 +1224,7 @@ void printRanking(const SolveResult& result, const Position& position, const Rul
       gap << std::showpos << std::fixed << std::setprecision(4) << (entry.value - top)
           << std::noshowpos;
     }
-    const std::string note = spendNote(result, entry, state, config, reloads, &entry == &front);
+    const std::string note = spendNote(result, entry, state, config, options, &entry == &front);
     if (!note.empty()) gap << (level ? "" : ", ") << note;
     if (!gap.str().empty()) std::cout << "   (" << gap.str() << ")";
     std::cout << "\n";
@@ -1491,7 +1493,7 @@ int runOnce(const std::string& text, int seat, int reloads, bool deepen, int dea
     printJson(result, options.opponent);
   } else {
     std::cout << notation::board(state) << positionExtras(position);
-    printRanking(result, position, config, seat, options.opponent, reloads, false);
+    printRanking(result, position, config, options, false);
   }
   return 0;
 }
@@ -2002,8 +2004,7 @@ int runAdvisor(int argc, char** argv) {
         options.opponent = OpponentModel::Dealer;
       }
       const SolveResult result = solve(position, config, options);
-      printRanking(result, position, config, options.seat, options.opponent, options.reloadBudget,
-                   session.narration.dealerMidTurn);
+      printRanking(result, position, config, options, session.narration.dealerMidTurn);
       continue;
     }
     std::cout << "I do not know the command " << words[0] << ". Type help.\n";

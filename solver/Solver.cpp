@@ -519,8 +519,18 @@ std::vector<Action> SolveResult::bestActions(double tolerance) const {
   return best;
 }
 
+/// The most items the search deals a seat at the next load: the count of the
+/// fifth load once every load repeats it, the highest count among the drawn
+/// deals, and otherwise the one count the model holds.
+static int mostItemsNextLoad(const GameState& state, const RuleConfig& config, int dealSamples) {
+  if (rules::repeatsFifth(state, config)) return state.fifthItems;
+  if (dealSamples <= 0) return config.itemsDealtPerLoad();
+  return std::min<int>(config.itemsPerLoad + dealSamples - 1,
+                       std::max(config.itemsPerLoad, config.itemsPerLoadMax));
+}
+
 SpendReason spendReason(const GameState& state, int mover, const Action& action,
-                        const RuleConfig& config, int reloadBudget) {
+                        const RuleConfig& config, int reloadBudget, int dealSamples) {
   // Adrenaline cannot take an Adrenaline (PermissionManager.gd 65-80).
   if (action.item != Item::Adrenaline) {
     for (int other = 0; other < state.playerCount; ++other) {
@@ -529,8 +539,8 @@ SpendReason spendReason(const GameState& state, int mover, const Action& action,
     }
   }
   // A deal stops at the table limit (ItemManager.gd 258, 279, 346-347).
-  if (reloadBudget > 0 &&
-      state.players[mover].hand.size() + config.itemsDealtPerLoad() > config.itemLimit) {
+  const int held = state.players[mover].itemCount();
+  if (reloadBudget > 0 && held + mostItemsNextLoad(state, config, dealSamples) > config.itemLimit) {
     return SpendReason::Room;
   }
   return SpendReason::None;

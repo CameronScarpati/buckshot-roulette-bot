@@ -103,9 +103,10 @@ enum class SpendReason : std::uint8_t {
 };
 
 /// The reason for `action`, a move that only spends an item, played by
-/// `mover` in `state`, looking through `reloadBudget` reloads.
+/// `mover` in `state`, looking through `reloadBudget` reloads with
+/// `dealSamples` drawn deals each, or with the one fixed deal at 0.
 SpendReason spendReason(const GameState& state, int mover, const Action& action,
-                        const RuleConfig& config, int reloadBudget);
+                        const RuleConfig& config, int reloadBudget, int dealSamples = 0);
 
 struct SolveResult {
   double value = 0.0;
