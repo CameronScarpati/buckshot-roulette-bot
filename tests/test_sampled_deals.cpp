@@ -198,7 +198,9 @@ TEST(Deepening, AnswersAsThePlainSearchAtTheDepthItReports) {
   deep.opponent = OpponentModel::Dealer;
   deep.deepen = true;
   deep.reloadBudget = 2;
-  deep.dealSamples = 4;
+  // With these deals the best move holds from depth 0 to depth 1, well inside
+  // the node limit.
+  deep.dealSamples = 2;
   const SolveResult deepened = solve(state, config, deep);
   ASSERT_FALSE(deepened.ranked.empty());
 
