@@ -283,7 +283,9 @@ export function parseNotation(text) {
  * Read pasted text: a position, or a whole advisor command line such as
  *   ./build/advisor --position "p1=4/4 p2=4/4 tube=2L2B turn=p1" --reloads 1 --opponent dealer
  * Returns { notation, opponent, reloads, notes, errors }. Options the page
- * does not use are listed in notes; anything it cannot read is an error.
+ * does not use are listed in notes; anything it cannot read is an error. An
+ * option a command line leaves out takes the advisor's default, and a position
+ * alone leaves opponent and reloads null.
  */
 export function readPaste(text) {
   let src = String(text ?? '')
@@ -298,6 +300,8 @@ export function readPaste(text) {
   out.notation = null;
   const { words, unclosed } = shellWords(src);
   if (unclosed) out.errors.push('A quote in the command line is not closed.');
+  let seat = null;
+  let reloadsGiven = false;
   let i = words[0] && !words[0].startsWith('-') ? 1 : 0;
   for (; i < words.length; i += 1) {
     let flag = words[i];
@@ -321,7 +325,11 @@ export function readPaste(text) {
       else out.notation = v;
     } else if (flag === '--reloads') {
       const v = value();
-      if (!/^\d+$/.test(v ?? '')) out.errors.push('--reloads needs a whole number: 0 or 1.');
+      reloadsGiven = true;
+      if (v === 'auto') {
+        out.reloads = 1;
+        out.notes.push('--reloads auto looks as far as the best move needs, which can be further than this page does, so reloads is set to 1.');
+      } else if (!/^\d+$/.test(v ?? '')) out.errors.push('--reloads needs a whole number: 0 or 1.');
       else if (Number(v) > 1) {
         out.reloads = 1;
         out.notes.push(`--reloads ${v} looks further than this page does, so reloads is set to 1.`);
@@ -331,8 +339,7 @@ export function readPaste(text) {
       if (v === 'solver' || v === 'dealer') out.opponent = v;
       else out.errors.push(`--opponent takes solver or dealer, not "${v}".`);
     } else if (flag === '--seat') {
-      const v = value();
-      if (v !== '1') out.notes.push(`This page advises seat 1, so --seat ${v ?? ''} is ignored.`);
+      seat = value() ?? '';
     } else if (flag === '--mode') {
       const v = value();
       if (v !== 'don') out.notes.push(`This page asks under Double or Nothing rules, so --mode ${v ?? ''} is ignored.`);
@@ -347,6 +354,15 @@ export function readPaste(text) {
   }
   if (out.notation === null && !out.errors.some((e) => e.startsWith('--position'))) {
     out.errors.push('The command line has no --position "..." to read.');
+  }
+  if (out.opponent === null) out.opponent = 'solver';
+  if (!reloadsGiven) {
+    out.reloads = 1;
+    out.notes.push('Without --reloads the advisor looks through 2, further than this page does, so reloads is set to 1.');
+  }
+  if (seat !== null && out.notation !== null) {
+    const mover = parseNotation(out.notation).pos.turn.slice(1);
+    if (seat !== mover) out.notes.push(`This page advises the seat to move, seat ${mover}, so --seat ${seat} is ignored.`);
   }
   return out;
 }
@@ -426,9 +442,18 @@ export function formatNotation(pos) {
   return parts.join(' ');
 }
 
+/**
+ * The --seat a command line needs, or ''. The advisor answers for seat 1
+ * unless told otherwise, and against the dealer it takes no other seat.
+ */
+export function seatOption(notation, opponent) {
+  return opponent === 'solver' && /(^|\s)turn=p2(\s|$)/.test(notation) ? '--seat 2' : '';
+}
+
 /** The advisor command line for a position. */
 export function formatCommand(notation, { opponent, reloads }) {
-  return `./build/advisor --position "${notation}" --reloads ${reloads} --opponent ${opponent}`;
+  const seat = seatOption(notation, opponent);
+  return `./build/advisor --position "${notation}" --reloads ${reloads} --opponent ${opponent}${seat && ` ${seat}`}`;
 }
 
 /** Problems that make a position impossible, in plain sentences. */

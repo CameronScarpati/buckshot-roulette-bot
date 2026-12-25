@@ -60,9 +60,13 @@ same round. In Double or Nothing either mode can open the current position in Ad
 
 **Advise.** Write a position on the table: charges, items in each tray, the shells and what
 each seat knows about them, sawed, inverted, handcuffs and whose turn it is. Or paste a line
-of notation or a whole `advisor` command line. Then ask for the odds against the Dealer's
-script or against the solver at its best, looking through 0 or 1 reloads. The page shows the
-notation and the matching command line, ready to copy.
+of notation or a whole `advisor` command line. A command line without `--opponent` is read as
+the advisor reads it, against the solver. One without `--reloads`, or with `--reloads auto`,
+sets 1 reload, the most the page looks through, and the page says so. Then ask for the odds
+against the Dealer's script or against the solver at its best, looking through 0 or 1 reloads.
+The page shows the notation and the matching command line, ready to copy. With the opponent to
+move against the solver that line ends in `--seat 2`, since the advisor answers for seat 1
+unless it is told otherwise.
 
 ## What the solver assumes
 
@@ -139,7 +143,8 @@ the advisor's tokens: `mg`, `beer`, `cig`, `cuff`, `saw`, `phone`, `adr`, `inv` 
 `test/smoke.mjs` runs the compiled engine under Node 22 or newer. It plays seeded rounds in
 every mode, checks that a seed always deals the same round and that ranking leaves a round
 alone, checks every value against the shapes above (and with `js/contract.js`), and compares
-`advise()` with the native advisor's `--json` answer.
+`advise()` with the native advisor's `--json` answer. It also checks how the page reads
+positions and command lines.
 
 ```sh
 cmake -B build -DCMAKE_BUILD_TYPE=Release

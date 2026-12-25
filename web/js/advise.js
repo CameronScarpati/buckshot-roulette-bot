@@ -3,7 +3,7 @@
 
 import { itemSvg } from './icons.js';
 import { chanceText, readTube } from './knowledge.js';
-import { clonePosition, formatCommand, formatNotation, packTray, parseNotation, readPaste, validatePosition } from './notation.js';
+import { clonePosition, formatCommand, formatNotation, packTray, parseNotation, readPaste, seatOption, validatePosition } from './notation.js';
 import { renderRanking } from './ranking.js';
 import * as session from './session.js';
 import { app, reducedMotion } from './state.js';
@@ -19,7 +19,7 @@ const EXAMPLES = [
   { label: 'Last shell, one charge each', text: 'p1=1/4[inv] p2=1/4[adr,med] tube=1L0B turn=p1' },
   {
     label: 'A command line: the other seat to move, against the solver',
-    text: './build/advisor --position "p1=3/4[saw] p2=3/4[mg,beer] tube=2L2B turn=p2" --reloads 0 --opponent solver',
+    text: './build/advisor --position "p1=3/4[saw] p2=3/4[mg,beer] tube=2L2B turn=p2" --reloads 0 --opponent solver --seat 2',
   },
 ];
 
@@ -132,7 +132,8 @@ export function createAdvise({ table, panel }) {
 
   function renderSide() {
     notationOut.textContent = notation();
-    commandOut.innerHTML = `<span class="nw">./build/advisor</span> <span class="nw">--position</span> "${esc(notation())}" <span class="nw">--reloads ${reloads()}</span> <span class="nw">--opponent ${opponent()}</span>`;
+    const seat = seatOption(notation(), opponent());
+    commandOut.innerHTML = `<span class="nw">./build/advisor</span> <span class="nw">--position</span> "${esc(notation())}" <span class="nw">--reloads ${reloads()}</span> <span class="nw">--opponent ${opponent()}</span>${seat && ` <span class="nw">${seat}</span>`}`;
     const list = validatePosition(st.pos);
     problems.hidden = list.length === 0;
     problems.innerHTML = list.length

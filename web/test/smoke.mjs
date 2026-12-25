@@ -9,15 +9,23 @@
 // without rankings to check that rank() leaves the round alone, checks every
 // value against the shapes the page reads (here, and again with the page's
 // own checks in web/js/contract.js), checks the errors and refusals, checks
-// what the page itself makes of positions, and compares advise() at reloads 0
-// with the native advisor's --json answer to 1e-9.
+// what the page itself makes of positions and command lines, and compares
+// advise() at reloads 0 with the native advisor's --json answer to 1e-9.
 
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 
 import * as page from '../js/contract.js';
-import { clonePosition, formatNotation, parseNotation } from '../js/notation.js';
+import {
+  clonePosition,
+  formatCommand,
+  formatNotation,
+  parseNotation,
+  readPaste,
+  validatePosition,
+} from '../js/notation.js';
 
 const [folder, advisor, roundsArg] = process.argv.slice(2);
 if (!folder || !advisor) {
@@ -722,6 +730,38 @@ expect(engine.newRound('story3', 9, 2, 'human').ok.seats[0].max === 5, 'story 3 
 }
 
 // ---------------------------------------------------------------------------
+// Pasted command lines, read with the advisor's own defaults.
+// ---------------------------------------------------------------------------
+
+{
+  const TEXT = 'p1=3/4[saw] p2=3/4[mg,beer] tube=2L2B turn=p1';
+  const line = (options, text = TEXT) => readPaste(`./build/advisor --position "${text}"${options}`);
+  const told = (read, count, what) => {
+    expect(read.errors.length === 0, `${what} is read: ${read.errors.join(' ')}`);
+    expect(read.notes.length === count, `${what} gives ${count} notes: ${read.notes.join(' ')}`);
+    read.notes.forEach((note) => voice(note, 'a note on a command line'));
+  };
+  const plain = line(' --reloads 0');
+  expect(plain.opponent === 'solver' && plain.reloads === 0, 'no --opponent means the solver');
+  told(plain, 0, 'a line without --opponent');
+  const short = line(' --opponent dealer');
+  expect(short.opponent === 'dealer' && short.reloads === 1, 'no --reloads sets 1 reload');
+  told(short, 1, 'a line without --reloads');
+  const auto = line(' --opponent dealer --reloads auto');
+  expect(auto.opponent === 'dealer' && auto.reloads === 1, '--reloads auto sets 1 reload');
+  told(auto, 1, 'a line with --reloads auto');
+  expect(line(' --reloads some').errors.length === 1, 'a reload count that is no number');
+  const second = TEXT.replace('turn=p1', 'turn=p2');
+  told(line(' --reloads 0 --seat 1'), 0, '--seat 1 with seat 1 to move');
+  told(line(' --reloads 0 --seat 2'), 1, '--seat 2 with seat 1 to move');
+  told(line(' --reloads 0 --seat 2', second), 0, '--seat 2 with seat 2 to move');
+  told(line(' --reloads 0 --seat 1', second), 1, '--seat 1 with seat 2 to move');
+  const alone = readPaste(TEXT);
+  expect(alone.opponent === null && alone.reloads === null, 'a position alone sets no option');
+  told(alone, 0, 'a position alone');
+}
+
+// ---------------------------------------------------------------------------
 // advise() against the native advisor.
 // ---------------------------------------------------------------------------
 
@@ -811,6 +851,42 @@ for (const text of positions) {
     });
     compared += 1;
   }
+}
+
+// The command line the page shows gives the page's own answer when it is run,
+// and reads back as it was asked.
+const example = /'(\.\/build\/advisor [^']*)'/.exec(
+  readFileSync(new URL('../js/advise.js', import.meta.url), 'utf8'),
+)?.[1];
+const asked = FIXED.flatMap((text) =>
+  ['solver', 'dealer'].map((opponent) => ({ text, opponent, reloads: 0 })),
+)
+  .filter(({ text }) => validatePosition(parseNotation(text).pos).length === 0)
+  .filter(({ text, opponent }) => opponent === 'solver' || !text.includes('turn=p2'))
+  .map((one) => ({ ...one, line: formatCommand(one.text, one) }));
+expect(example !== undefined, 'Advise shows a command line among its examples');
+if (example !== undefined) {
+  const { notation, opponent, reloads } = readPaste(example);
+  asked.push({ text: notation, opponent, reloads, line: example });
+}
+for (const { text, opponent, reloads, line } of asked) {
+  const back = readPaste(line);
+  expect(back.errors.length === 0 && back.notes.length === 0, `${line} reads back without notes`);
+  expect(
+    back.notation === text && back.opponent === opponent && back.reloads === reloads,
+    `${line} reads back as it was asked`,
+  );
+  const ours = engine.advise(text, opponent, reloads).ok;
+  const run = line.replace(/^\.\/build\/advisor/, '"$ADVISOR" --json');
+  const theirs = JSON.parse(
+    execFileSync('sh', ['-c', run], { encoding: 'utf8', env: { ...process.env, ADVISOR: resolve(advisor) } }),
+  );
+  expect(
+    ours.mover === theirs.mover &&
+      ours.moves.length === theirs.actions.length &&
+      ours.moves.every((move, i) => Math.abs(move.win - theirs.actions[i].value) <= 1e-9),
+    `${line} gives the page's answer`,
+  );
 }
 const adviseSeconds = (performance.now() - adviseStarted) / 1000;
 
