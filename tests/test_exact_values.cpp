@@ -613,5 +613,38 @@ TEST(ExactValues, AStoryDealerThatHasSeenTheChamberIsNotSaidToIgnoreIt) {
       << seen.assumptions;
 }
 
+TEST(ExactValues, AGlassOnAFlippedChamberTheCountsSettleOnlySpendsTheItem) {
+  // Both shells are blank and the chamber is flipped, so p1 knows it fires live. Shooting p2
+  // leaves 2 charges to 1 and a blank, worth 2/3, and looking first changes nothing.
+  const SolveResult result = solveText("p1=2/2[mg] p2=2/2 tube=0L2B inverted turn=p1",
+                                       RuleConfig::doubleOrNothing(2), optimal());
+  ASSERT_EQ(result.ranked.size(), 3u);
+  ASSERT_NEAR(result.ranked[0].value, 2.0 / 3.0, 1e-12);
+  ASSERT_NEAR(result.ranked[1].value, 2.0 / 3.0, 1e-12);
+  EXPECT_EQ(result.ranked[1].action.describe(result.mover), "use Magnifying Glass");
+  EXPECT_TRUE(result.ranked[1].spendsOnly);
+  EXPECT_EQ(result.bestActions().size(), 1u);
+}
+
+TEST(ExactValues, AFlipTheAdvisedSeatDidNotSeeIsWorkedOutFromTheCountsItHolds) {
+  // p2 saw the chamber before it was flipped. In the first tube p1 holds two
+  // blanks, so it knows the chamber fires live without looking. In the second
+  // it holds one live shell and one blank, and the glass tells it something.
+  const auto glassOnlySpends = [](const std::string& tube) {
+    const SolveResult result = solveText("p1=2/2[mg] p2=2/2 turn=p1 flipped known=p2:0L " + tube,
+                                         RuleConfig::doubleOrNothing(2), optimal());
+    for (const ActionValue& entry : result.ranked) {
+      if (entry.action.item == Item::MagnifyingGlass &&
+          entry.action.kind == Action::Kind::UseItem) {
+        return entry.spendsOnly;
+      }
+    }
+    ADD_FAILURE() << "no glass to use on " << tube;
+    return false;
+  };
+  EXPECT_TRUE(glassOnlySpends("tube=1L1B"));
+  EXPECT_FALSE(glassOnlySpends("tube=2L0B"));
+}
+
 }  // namespace
 }  // namespace bsr

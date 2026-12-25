@@ -643,27 +643,37 @@ constexpr double kTie = 1e-9;
 /// seen by that seat: once the shells it has seen account for every live one,
 /// or every blank, the rest are the other type. A Magnifying Glass on a tube
 /// of live shells pins the chamber down without telling anybody anything, and
-/// this is what makes that position compare equal to the one before it. A
-/// tube with a flip pending is left as it is.
+/// this is what makes that position compare equal to the one before it. A seat
+/// works from the counts it holds, so a chamber flipped out of its sight, or
+/// before anybody saw it, fires as the opposite of what those counts say it
+/// was loaded as.
 GameState settled(const GameState& state) {
   GameState out = state;
   Tube& tube = out.tube;
-  if (tube.chamberInverted || tube.pinnedFlip) return out;
   const int shells = std::min<int>(tube.size(), kMaxShells);
   for (int seat = 0; seat < out.playerCount; ++seat) {
-    int live = tube.live;
-    int blank = tube.blank;
+    Tube held = state.tube;
+    held.unflipFor(seat);
+    int live = held.live;
+    int blank = held.blank;
     for (int i = 0; i < shells; ++i) {
-      if (!state.tube.knows(seat, i)) continue;
-      if (state.tube.truth[i] == Shell::Live) --live;
-      if (state.tube.truth[i] == Shell::Blank) --blank;
+      if (!held.knows(seat, i)) continue;
+      if (held.truth[i] == Shell::Live) --live;
+      if (held.truth[i] == Shell::Blank) --blank;
     }
     if (live > 0 && blank > 0) continue;
     const Shell rest = live > 0 ? Shell::Live : Shell::Blank;
     for (int i = 0; i < shells; ++i) {
-      if (state.tube.knows(seat, i)) continue;
-      tube.truth[i] = rest;
-      tube.knownBy[i] = static_cast<std::uint8_t>(tube.knownBy[i] | (1u << seat));
+      if (held.knows(seat, i)) continue;
+      const std::uint8_t observer = static_cast<std::uint8_t>(1u << seat);
+      if (tube.truth[i] != Shell::Unknown) {
+        // Another seat has seen it or worked it out, and it is the same shell.
+        tube.knownBy[i] = static_cast<std::uint8_t>(tube.knownBy[i] | observer);
+      } else if (i == 0) {
+        tube.resolveChamberDraw(rest, observer);
+      } else {
+        tube.resolve(i, rest, observer);
+      }
     }
   }
   return out;
