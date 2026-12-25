@@ -529,8 +529,8 @@ SpendReason spendReason(const GameState& state, int mover, const Action& action,
     }
   }
   // A deal stops at the table limit (ItemManager.gd 258, 279, 346-347).
-  if (reloadBudget > 0 && config.itemsDealtPerLoad() > 0 &&
-      state.players[mover].hand.size() >= config.itemLimit) {
+  if (reloadBudget > 0 &&
+      state.players[mover].hand.size() + config.itemsDealtPerLoad() > config.itemLimit) {
     return SpendReason::Room;
   }
   return SpendReason::None;
@@ -555,9 +555,15 @@ bool dealerSupported(const GameState& state, const RuleConfig& config, const Sol
   return true;
 }
 
-std::string describeAssumptions(const RuleConfig& config, const SolveOptions& options) {
+std::string describeAssumptions(const RuleConfig& config, const SolveOptions& options,
+                                const GameState* state) {
   std::ostringstream out;
-  std::string model = config.describe();
+  RuleConfig used = config;
+  if (state != nullptr && rules::repeatsFifth(*state, config)) {
+    used.itemsPerLoad = state->fifthItems;
+    used.itemsPerLoadMax = state->fifthItems;
+  }
+  std::string model = used.describe();
   if (options.dealSamples > 0) {
     // The count is drawn, not held at one value, when the deals are drawn.
     const std::string held = ", modelled at ";
@@ -591,9 +597,12 @@ std::string describeAssumptions(const RuleConfig& config, const SolveOptions& op
       << options.reloadBudget << " reload" << (options.reloadBudget == 1 ? "" : "s")
       << " and scores a round still going past that by each seat's share of the charges left; ";
   if (options.dealSamples > 0) {
-    out << "a reload deals items at random as the game does, with the count spread evenly over "
-           "its range, and the answer averages over "
-        << options.dealSamples << " such deal" << (options.dealSamples == 1 ? "" : "s")
+    out << "a reload deals items at random as the game does"
+        << (used.itemsPerLoadMax > used.itemsPerLoad
+                ? ", with the count spread evenly over its range"
+                : "")
+        << ", and the answer averages over " << options.dealSamples << " such deal"
+        << (options.dealSamples == 1 ? "" : "s")
         << " for each load, so it carries sampling error; ";
   } else {
     const bool capped = std::any_of(config.itemCaps.begin(), config.itemCaps.end(),
@@ -800,7 +809,7 @@ static SolveResult solveAt(const Position& position, const RuleConfig& config,
                            const SolveOptions& options) {
   const GameState& state = position.state;
   SolveResult result;
-  result.assumptions = describeAssumptions(config, options);
+  result.assumptions = describeAssumptions(config, options, &state);
   if (options.seat < 0 || options.seat >= state.playerCount) {
     // Nothing sensible can be said about a seat that is not at the table, and
     // the value would otherwise be read from past the end of the seats.

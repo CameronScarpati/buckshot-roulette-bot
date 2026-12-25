@@ -1253,10 +1253,14 @@ void printRanking(const SolveResult& result, const Position& position, const Rul
 
 /// An item that the chosen rule set never deals is still parsed, still printed
 /// on the board, and still used by whichever seat holds it, the dealer's script
-/// included; only a reload never brings more. Holding one is usually a sign
-/// that the mode is not the one meant, so the answer says so.
+/// included; only a reload never brings more. Handcuffs in multiplayer, and a
+/// Jammer or a Remote outside it, have no move at all and are named apart.
+/// Holding one is usually a sign that the mode is not the one meant, so the
+/// answer says so.
 std::string itemsOutsideThePool(const GameState& state, const RuleConfig& config) {
-  std::string names;
+  const bool multiplayer = config.mode == Mode::Multiplayer;
+  std::string usable;
+  std::string stuck;
   for (int index = 0; index < kItemCount; ++index) {
     const Item item = itemAt(index);
     bool held = false;
@@ -1267,14 +1271,23 @@ std::string itemsOutsideThePool(const GameState& state, const RuleConfig& config
     if (std::find(config.itemPool.begin(), config.itemPool.end(), item) != config.itemPool.end()) {
       continue;
     }
+    const bool noMove =
+        multiplayer ? item == Item::Handcuffs : item == Item::Jammer || item == Item::Remote;
+    std::string& names = noMove ? stuck : usable;
     if (!names.empty()) names += ", ";
     names += itemName(item);
   }
-  if (names.empty()) return names;
-  return "These rules never deal " + names +
-         ", so no reload brings one, but a seat already holding one still uses it. Check the "
-         "mode if that is not the table meant: " +
-         config.describe();
+  if (usable.empty() && stuck.empty()) return "";
+  std::string note;
+  if (!usable.empty()) {
+    note += "These rules never deal " + usable +
+            ", so no reload brings one, but a seat already holding one still uses it. ";
+  }
+  if (!stuck.empty()) {
+    note += "These rules never deal " + stuck +
+            " and have no move for it, so it stays in the hand and no answer counts it. ";
+  }
+  return note + "Check the mode if that is not the table meant: " + config.describe();
 }
 
 void printHelp() {

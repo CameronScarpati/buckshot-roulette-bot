@@ -99,7 +99,7 @@ struct ActionValue {
 enum class SpendReason : std::uint8_t {
   None,        ///< neither rule below applies
   Adrenaline,  ///< another seat holds Adrenaline and could take the item
-  Room,        ///< the hand is full, and a reload the search looks through deals into it
+  Room,        ///< the next deal, which the search looks through, does not fit in the hand
 };
 
 /// The reason for `action`, a move that only spends an item, played by
@@ -183,7 +183,9 @@ bool dealerSupported(const GameState& state, const RuleConfig& config, const Sol
 
 /// One line naming every assumption that could change the answer. Its
 /// approximations are entries 1 to 7 of the list in docs/RULES.md, in the same
-/// order; the answer adds entries 8 and 9 when they apply.
-std::string describeAssumptions(const RuleConfig& config, const SolveOptions& options);
+/// order; the answer adds entries 8 and 9 when they apply. From the fifth load on
+/// every load repeats the item count of the fifth, which `state` carries.
+std::string describeAssumptions(const RuleConfig& config, const SolveOptions& options,
+                                const GameState* state = nullptr);
 
 }  // namespace bsr

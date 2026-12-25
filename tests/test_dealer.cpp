@@ -1068,6 +1068,27 @@ TEST(DealerAdvisor, ItemsOutsideThePoolAreStillUsedAndTheWarningSaysSo) {
   EXPECT_EQ(run.errors.find("no move that uses it"), std::string::npos) << run.errors;
 }
 
+TEST(DealerAdvisor, AnItemWithNoMoveIsNotSaidToBeUsed) {
+  // Multiplayer has the Jammer in place of Handcuffs, and the other modes have
+  // no move for a Jammer or a Remote.
+  const std::string sentence =
+      " and have no move for it, so it stays in the hand and no answer counts it.";
+  const AdvisorRun cuffs =
+      advisor("--position 'p1=3/4[cuff] p2=3/4 p3=3/4 tube=1L1B turn=p1' --mode mp --reloads 0");
+  EXPECT_EQ(cuffs.code, 0);
+  EXPECT_NE(cuffs.errors.find("never deal Handcuffs" + sentence), std::string::npos)
+      << cuffs.errors;
+  EXPECT_EQ(cuffs.errors.find("still uses it"), std::string::npos) << cuffs.errors;
+
+  const AdvisorRun both = advisor(
+      "--position 'p1=3/4[jam,rem,inv] p2=3/4 tube=1L1B turn=p1' --mode story2 --reloads 0");
+  EXPECT_EQ(both.code, 0);
+  EXPECT_NE(both.errors.find("never deal Inverter, so no reload brings one"), std::string::npos)
+      << both.errors;
+  EXPECT_NE(both.errors.find("never deal Jammer, Remote" + sentence), std::string::npos)
+      << both.errors;
+}
+
 TEST(DealerAdvisor, HelpNamesEveryModeAndEveryFlag) {
   const AdvisorRun run = advisor("--help");
   EXPECT_EQ(run.code, 0);

@@ -156,6 +156,14 @@ std::string RuleConfig::describe() const {
   out << ", a sawed barrel " << (sawSurvivesReload ? "survives" : "does not survive")
       << " a reload";
   if (reloadClearsCuffs) out << ", a reload clears handcuffs";
+  if (itemLimit != 8) {
+    out << ", a seat holds at most " << static_cast<int>(itemLimit)
+        << (itemLimit == 1 ? " item" : " items");
+  }
+  if (medicineHeal != 2 || medicineSuccess != 0.5) {
+    out << ", Expired Medicine gives back " << static_cast<int>(medicineHeal)
+        << " with probability " << medicineSuccess;
+  }
   return out.str();
 }
 
