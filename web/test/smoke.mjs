@@ -2,7 +2,7 @@
 //
 //   node web/test/smoke.mjs <folder holding engine.mjs> <advisor binary> [rounds]
 //
-// It checks the first load of five pinned seeds, plays the given number of
+// It checks the first load of six pinned seeds, plays the given number of
 // seeded rounds (50 by default) in each mode with the solver in seat 1,
 // replays each round to check that a seed always gives the same round and
 // that advance() plays the move rank() puts first, plays rounds with and
@@ -455,6 +455,9 @@ const PINNED = {
   1: 'p1=3/3[phone,med] p2=3/3[beer,cig] tube=2L3B turn=p1 load=1',
   2: 'p1=2/2[mg,inv,cuff] p2=2/2[cig,inv,adr] tube=2L3B turn=p1 load=1',
   4: 'p1=3/3[cig,beer,mg,med,phone] p2=3/3[adr,mg,saw,med,inv] tube=4L4B turn=p1 load=1',
+  // docs/images/web-watch.jpg shows this round in its second load. When the
+  // deal changes, take the picture again.
+  5: 'p1=4/4[cuff,inv,inv,mg,beer] p2=4/4[adr,beer,beer,inv,saw] tube=3L4B turn=p1 load=1',
   6: 'p1=4/4[cig,cuff,mg,med,mg] p2=4/4[beer,mg,phone,beer,cuff] tube=1L1B turn=p1 load=1',
   7: 'p1=2/2[inv,cuff,adr] p2=2/2[med,beer,cuff] tube=4L4B turn=p1 load=1',
 };
