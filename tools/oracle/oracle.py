@@ -1334,7 +1334,7 @@ def parse_position(text: str, budget: int) -> Position:
         if core == "aim:p1" and not sawed:
             raise ValueError(MSG_AIM_P1_UNSAWED)
         if sawed and (core in ("believes:B", "aim:self")
-                      or (core == "seen" and slots[0][0] == "B")):
+                      or (core == "seen" and slots[0][0] == ("L" if inverted else "B"))):
             raise ValueError(MSG_SAW_MEMORY_CLASH)
 
     seats = []
@@ -1412,12 +1412,12 @@ def print_position(pos: Position) -> str:
 
 def root_memory(template: tuple[str | None, bool] | None, st: State) -> Memory:
     """The Dealer's memory at one root start, from the `dealer=` template.  For
-    `seen` it holds the chamber as drawn in this start."""
+    `seen` it holds the type the chamber drawn in this start fires as now."""
     if template is None:
         return FRESH
     core, med = template
     if core == "seen":
-        t0 = st.slots[0][0]
+        t0 = flip(st.slots[0][0]) if st.inverted else st.slots[0][0]
         return Memory(True, t0, aim(t0), med)
     if core == "believes:B":
         return Memory(True, "B", DEALER, med)
@@ -1461,9 +1461,10 @@ def root_starts(pos: Position, seat: int, mode: str = "don", opponent: str = "op
     if pos.dealer is not None and pos.dealer[0] == "seen" and state.sawed:
         # The Dealer saws a chamber it has seen only when that chamber is
         # live (lines 181 and 203-215), so the saw shows every seat a live
-        # chamber.
+        # chamber.  A flipped slot holds the type from before the flip.
         every = tuple(range(len(state.seats)))
-        state = state._replace(slots=(("L", every),) + state.slots[1:])
+        state = state._replace(
+            slots=(("B" if state.inverted else "L", every),) + state.slots[1:])
     starts = []
     most, dropped = 0, False
     for w, extra in expand_reads(state, pos.reads, mode):
@@ -1950,6 +1951,9 @@ def notation_selftest(check_true) -> None:
         ("p1=2/2 p2=2/2 tube=2L2B turn=p2 sawed dealer=aim:self", MSG_SAW_MEMORY_CLASH),
         ("p1=2/2 p2=2/2 tube=2L2B turn=p2 sawed dealer=believes:B", MSG_SAW_MEMORY_CLASH),
         ("p1=2/2 p2=2/2 tube=2L2B turn=p2 sawed known=p2:0B dealer=seen", MSG_SAW_MEMORY_CLASH),
+        # On a flipped chamber the type is the one it fires as now.
+        ("p1=2/2 p2=2/2 tube=2L2B turn=p2 sawed flipped known=p2:0B dealer=seen",
+         MSG_SAW_MEMORY_CLASH),
         ("p1=2/2 p2=2/2 tube=0L0B turn=p2 dealer=med", MSG_EMPTY_TUBE),
         ("p1=2/2 p2=2/2 tube=1L1B turn=p1[beer]",
          "items go on the seat, as in p1=2/2[beer], not on turn="),
@@ -2274,6 +2278,31 @@ def dealer_selftest(check, check_true) -> None:
                       reloads=reloads, mode=mode, opponent="dealer")
         check(f"sawed dealer=seen: {tube} {mode} reloads {reloads}", v, 0.0, tight)
 
+    # The same positions with the chamber flipped: known= and the counts name
+    # what it fires as now.  The Dealer remembers that type, and p1, who did not
+    # see the shell, draws it from the counts before the flip.
+    # p1=3/3 p2=3/3 tube=2L2B sawed flipped known=p2:0L is the position above
+    # once the live shell is fired, so its value is 2/9 again.
+    for text, sawed, weights in (
+        # Before the flip 1L3B: loaded live (1/4) it fires blank.
+        ("p1=3/3 p2=3/3[saw] tube=2L2B turn=p2 flipped known=p2:0L", False,
+         {"B": 0.25, "L": 0.75}),
+        # Before the flip 3L1B: loaded live (3/4) it fires blank.
+        ("p1=3/3 p2=3/3[saw] tube=2L2B turn=p2 flipped known=p2:0B", False,
+         {"B": 0.75, "L": 0.25}),
+        ("p1=3/3 p2=3/3 tube=2L2B turn=p2 sawed flipped known=p2:0L", True, {"L": 1.0}),
+    ):
+        starts, _, _ = root_starts(parse_position(text + " dealer=seen", 0), 0, "don", "dealer")
+        ok = len(starts) == len(weights)
+        for w, st, mem in starts:
+            now = flip(st.slots[0][0])
+            ok = (ok and st.inverted and abs(w - weights.get(now, 0.0)) < tight
+                  and mem == Memory(True, now, aim(now), False)
+                  and st.slots[0][1] == ((PLAYER, DEALER) if sawed else (DEALER,)))
+        check_true(f"flipped dealer=seen: {text.split('tube=')[1]}", ok, f"{len(starts)} starts")
+    v, _, _ = dealer("p1=3/3 p2=3/3 tube=2L2B turn=p2 sawed flipped known=p2:0L dealer=seen")
+    check("sawed flipped dealer=seen: value", v, 2.0 / 9.0, tight)
+
     # The Dealer acts on every shell it has seen, so against it the root draws
     # all of them.  Six shells only p2 has seen in 4L4B, the chamber among
     # them, are drawn from p1's pool: 2, 3 or 4 of them live, C(6,2) + C(6,3)
@@ -2472,6 +2501,16 @@ def dealer_selftest(check, check_true) -> None:
     dealt = Solver(PLAYER, "story").reload_branches(st)[0][1]
     check_true("story deal", dealt.seats[0].items == (MG, BEER)
                and dealt.seats[1].items == (BEER, CIG),
+               f"p1={dealt.seats[0].items} p2={dealt.seats[1].items}")
+
+    # The deal passes over a type the seat is at its cap for.  Double or Nothing
+    # deals 4 items: p1 holds its one Cigarettes and one Handcuffs and draws
+    # from pool index 0, p2 holds its two Beer and draws from index 1.
+    st = parse_state("p1=1[cig,cuff] p2=1[beer,beer] tube=0L0B", 1)
+    dealt = Solver(PLAYER, "don").reload_branches(st)[0][1]
+    check_true("deal passes over a type at its cap",
+               dealt.seats[0].items == (CIG, CUFF, MG, BEER, SAW, PHONE)
+               and dealt.seats[1].items == (BEER, BEER, CIG, CUFF, SAW, PHONE),
                f"p1={dealt.seats[0].items} p2={dealt.seats[1].items}")
 
     # The flag checks exit 2.

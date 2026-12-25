@@ -219,6 +219,11 @@ DEALER_POSITIONS = [
     "p1=2/2 p2=2/2[saw] tube=2L2B turn=p2 known=p1:0L known=p2:0L dealer=seen",
     "p1=2/2 p2=2/2[saw] tube=2L2B turn=p2 known=p1:0B known=p2:0B dealer=seen",
     "p1=2/2 p2=2/3[med,med] tube=2L2B turn=p2 dealer=med",
+    # The Dealer has seen a chamber an Inverter flipped: known= and the counts
+    # name what it fires as now, and so does the Dealer's memory.
+    "p1=2/2 p2=2/2[saw] tube=2L2B turn=p2 flipped known=p2:0L dealer=seen",
+    "p1=2/2 p2=2/2[saw] tube=2L2B turn=p2 flipped known=p2:0B dealer=seen",
+    "p1=3/3 p2=3/3 tube=2L2B turn=p2 sawed flipped known=p2:0L dealer=seen",
 ]
 
 # Dealer memories that only one of the Dealer's brains can reach, checked only

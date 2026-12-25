@@ -309,9 +309,9 @@ sides so the two can be compared at all. They are not claims about the real game
 
 * **The item deal is deterministic.** On a reload, seat *i* (0-based, so p1 is
   seat 0) takes a fixed number of items from the pool in order starting at pool
-  index *i*, cycling, and appends them to its hand, stopping at the 8-item table
-  limit: 4 per load for `don` (the game deals 2 to 5) and 2 for `story` and
-  `mp`. The real game deals at random; a random deal would make the state space
+  index *i*, cycling, passing over any type the seat is at its cap for, and
+  appends them to its hand, stopping at the 8-item table limit: 4 per load for
+  `don` (the game deals 2 to 5) and 2 for `story` and `mp`. The real game deals at random; a random deal would make the state space
   unbounded.
 * **The reload boundary is a heuristic.** Recursing into a reload costs one unit
   of `--reloads`. At zero the position is valued at `my_hp / sum of all hp`
