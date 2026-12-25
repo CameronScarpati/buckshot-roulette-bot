@@ -177,5 +177,39 @@ TEST(RoundTrip, AFlipOfAChamberTheOtherSeatSawComesBack) {
   }
 }
 
+/// Every place of `line` with one character put in that no token holds there
+/// must be refused, since a parser that reads past it answers for a position
+/// nobody wrote.
+void expectStraysRefused(const std::string& line) {
+  for (const char stray : {'z', '=', '[', ']'}) {
+    for (std::size_t at = 0; at <= line.size(); ++at) {
+      const std::string text = line.substr(0, at) + stray + line.substr(at);
+      Position position;
+      std::string error;
+      EXPECT_FALSE(notation::parsePosition(text, &position, &error)) << text;
+    }
+  }
+}
+
+TEST(RoundTrip, AStrayCharacterAnywhereInAPositionIsRefused) {
+  // One line with each token, then lines from play.
+  for (const char* line :
+       {"p1=2/4[saw,mg] p2=4/4[beer] tube=2L3B turn=p1 sawed inverted",
+        "p1=2/2 p2=2/2 tube=2L1B turn=p1 flipped known=p2:0B cuffed=p2",
+        "p1=2/2 p2=2/2 p3=2/2 tube=2L2B turn=p1 skipped=p2 dir=ccw restraintused",
+        "p1=2/4 p2=2/4[cig] tube=1L3B turn=p2 sawed known=p1:1L phoned=p2@5,4 dealer=aim:p1,med"}) {
+    Position position;
+    std::string error;
+    ASSERT_TRUE(notation::parsePosition(line, &position, &error)) << error << " in: " << line;
+    expectStraysRefused(line);
+  }
+  for (std::uint32_t round = 0; round < 12; ++round) {
+    RandomWalk walk(RuleConfig::doubleOrNothing(4), 2, 4, 57000 + round);
+    do {
+      expectStraysRefused(notation::print(walk.state()));
+    } while (walk.step());
+  }
+}
+
 }  // namespace
 }  // namespace bsr
