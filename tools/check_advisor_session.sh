@@ -271,6 +271,14 @@ session "p1 flips the live chamber the dealer's Inverter wrote" "$DEALER" \
 session "the dealer's Inverter keeps a live chamber it believed blank" "$STORY" \
   "set p1=2/2 p2=2/2[mg,beer,inv] tube=2L2B turn=p2 known=p1:1L\nmg blank\neject blank\nuse inv\nstate\n" \
   "p1=2/2 p2=2/2 tube=2L1B turn=p2 known=p1:0L known=p2:0L dealer=seen"
+# The model line names the charges of the round on the table.
+session "the model line names a round of two charges" "$PLAIN" \
+  "set p1=2/2 p2=2/2 tube=1L1B turn=p1\nadvise\nrule item-limit 5\n" \
+  "~Model: double or nothing, 2 charges" "~double or nothing, 2 charges, 2 to 5 items"
+session "undo brings back the charges of the round before" "$PLAIN" \
+  "set p1=4/4 p2=4/4 tube=1L1B turn=p1\nset p1=2/2 p2=2/2 tube=1L1B turn=p1\nadvise\nundo\nadvise\n" \
+  "~Model: double or nothing, 2 charges" "~Model: double or nothing, 4 charges"
+
 # An inversion typed by hand moves the memory of a chamber the dealer knew.
 session "a flip the dealer can follow turns its memory" "$PLAIN --seat 2" \
   "set p1=2/2 p2=2/2[beer] tube=2L2B turn=p2 known=p2:0B dealer=seen,med\ninvert\nstate\n" \

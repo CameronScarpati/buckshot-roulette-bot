@@ -96,6 +96,15 @@ bool parseOpponent(const std::string& text, bool* scripted) {
   return false;
 }
 
+/// The rules a session answers under. The presets are built for four charges,
+/// and a round of double or nothing or multiplayer starts with the charges its
+/// first seat has, which `set` and `undo` can change.
+RuleConfig rulesInForce(const Session& session) {
+  RuleConfig config = session.config;
+  if (config.mode != Mode::Story) config.charges = session.state.players[0].maxHp;
+  return config;
+}
+
 /// Put the preset for a mode's name in force. Returns false, changing nothing,
 /// for a name that is not a mode.
 bool applyMode(Session* session, const std::string& mode) {
@@ -1761,12 +1770,12 @@ int runAdvisor(int argc, char** argv) {
       }
       session.ruleSettings.emplace_back(flag, words[2]);
       session.config = probe;
-      std::cout << session.config.describe() << "\n";
+      std::cout << rulesInForce(session).describe() << "\n";
       continue;
     }
     if (command == "rule" || command == "rules") {
       std::cout << cli::ruleSettingsHelp() << "\n"
-                << session.config.describe() << "\n"
+                << rulesInForce(session).describe() << "\n"
                 << "opponent: "
                 << (session.scriptedDealer ? "dealer script" : "solver, minimising your chance")
                 << "\n";
@@ -1978,22 +1987,23 @@ int runAdvisor(int argc, char** argv) {
         std::cout << "The tube is empty. Start the next load, as in load 2L3B.\n";
         continue;
       }
-      const std::string outside = itemsOutsideThePool(session.state, session.config);
+      const RuleConfig config = rulesInForce(session);
+      const std::string outside = itemsOutsideThePool(session.state, config);
       if (!outside.empty()) std::cout << outside << "\n";
       SolveOptions options = session.options;
       const Position position = positionOf(session);
       if (session.scriptedDealer) {
         std::string reason;
-        if (!dealerSupported(session.state, session.config, options, &reason)) {
+        if (!dealerSupported(session.state, config, options, &reason)) {
           std::cout << "The dealer opponent cannot answer this: " << reason
                     << ". Type opponent solver to go back.\n";
           continue;
         }
         options.opponent = OpponentModel::Dealer;
       }
-      const SolveResult result = solve(position, session.config, options);
-      printRanking(result, position, session.config, options.seat, options.opponent,
-                   options.reloadBudget, session.narration.dealerMidTurn);
+      const SolveResult result = solve(position, config, options);
+      printRanking(result, position, config, options.seat, options.opponent, options.reloadBudget,
+                   session.narration.dealerMidTurn);
       continue;
     }
     std::cout << "I do not know the command " << words[0] << ". Type help.\n";
