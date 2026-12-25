@@ -138,5 +138,27 @@ TEST(Notation, TheBoardNamesWhatEachSeatKnows) {
   EXPECT_NE(board.find("2 charges"), std::string::npos);
 }
 
+TEST(Notation, MalformedTokensAreRefused) {
+  // Each comment says how the text would read with the part outside the grammar
+  // left out.
+  for (const char* text : {
+           "p1=4/4[saw]beer p2=4/4 tube=2L3B turn=p1",                // the beer is dropped
+           "p1=4/4[saw p2=4/4 tube=2L3B turn=p1",                     // the list never closes
+           "p1=4/4 p2=4/4 tube=2L3B5 turn=p1",                        // 2L3B
+           "p1=4/4 p2=4/4 tube=2L3Bxyz turn=p1",                      // 2L3B
+           "p1=4/4 p2=4/4 tube=2L3B turn=p1 sawed=no",                // sawed
+           "p1=4/4 p2=4/4 tube=2L3B turn=p1 inverted=no",             // inverted
+           "p1=4/4 p2=4/4 tube=2L3B turn=p1 restraintused=no",        // restraint used
+           "p1=4/4 p2=4/4 tube=2L3B turn=p1 listcigs=no",             // listed
+           "p1=4/4 p2=4/4 tube=2L3B turn=p1 flipped=no known=p2:0L",  // flipped
+           "p1=4/4 p2=4/4 tube=2L3B turn=",                           // seat 1 to move
+           "p1=4/4 p2=4/4 tube=2L3B turn=p1 cuffed=",                 // nobody cuffed
+           "p1=4/4 p2=4/4 tube=2L3B turn=p1 skipped=",                // nobody skipped
+           "p1=4/4 p2=4/4 tube=2L3B turn=p1 known=p1:",               // nothing known
+       }) {
+    parseFails(text);
+  }
+}
+
 }  // namespace
 }  // namespace bsr

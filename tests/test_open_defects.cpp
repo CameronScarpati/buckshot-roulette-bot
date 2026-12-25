@@ -24,12 +24,6 @@ Position parse(const std::string& text) {
   return position;
 }
 
-bool accepts(const std::string& text) {
-  Position position;
-  std::string error;
-  return notation::parsePosition(text, &position, &error);
-}
-
 SolveOptions options(OpponentModel opponent, int reloads) {
   SolveOptions out;
   out.seat = 0;
@@ -158,22 +152,6 @@ TEST(OpenDefects, DISABLED_ADealerThatWorkedNothingOutIsNotLoggedAsKnowingTheCha
   ASSERT_EQ(table.state().tube.blank, 1);
   ASSERT_FALSE(table.dealerMemory().knows);
   for (const Event& event : table.log()) EXPECT_FALSE(event.deduced) << event.text;
-}
-
-/// Open: text outside the grammar is refused (engine/Notation.h, "Grammar" and `parse`).
-TEST(OpenDefects, DISABLED_MalformedTokensAreRefused) {
-  for (const char* text : {
-           "p1=4/4[saw]beer p2=4/4 tube=2L3B turn=p1",          // the beer is dropped
-           "p1=4/4[saw p2=4/4 tube=2L3B turn=p1",               // the list never closes
-           "p1=4/4 p2=4/4 tube=2L3B5 turn=p1",                  // 2L3B
-           "p1=4/4 p2=4/4 tube=2L3Bxyz turn=p1",                // 2L3B
-           "p1=4/4 p2=4/4 tube=2L3B turn=p1 sawed=no",          // sawed
-           "p1=4/4 p2=4/4 tube=2L3B turn=p1 inverted=no",       // inverted
-           "p1=4/4 p2=4/4 tube=2L3B turn=p1 restraintused=no",  // restraint used
-           "p1=4/4 p2=4/4 tube=2L3B turn=p1 listcigs=no",       // listed
-       }) {
-    EXPECT_FALSE(accepts(text)) << text;
-  }
 }
 
 /// Open: a glass on a chamber already known is never starred (docs/RULES.md, "What a seat may do").

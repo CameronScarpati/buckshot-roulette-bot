@@ -302,6 +302,15 @@ bool parseText(const std::string& text, bool whole, Position* position, std::str
       *error = "phoned and dealer are read only where a whole position is expected";
       return false;
     }
+    if (eq != std::string::npos && (key == "sawed" || key == "inverted" || key == "flipped" ||
+                                    key == "restraintused" || key == "listcigs")) {
+      *error = key + " stands alone and takes no value";
+      return false;
+    }
+    if (value.empty() && (key == "turn" || key == "cuffed" || key == "skipped")) {
+      *error = key + " must name a seat, as in " + key + "=p2";
+      return false;
+    }
     if (key == "sawed") {
       sawed = true;
     } else if (key == "listcigs") {
@@ -379,7 +388,8 @@ bool parseText(const std::string& text, bool whole, Position* position, std::str
       tubeGiven = true;
       const std::size_t livePos = value.find('l');
       const std::size_t blankPos = value.find('b');
-      if (livePos == std::string::npos || blankPos == std::string::npos || blankPos < livePos) {
+      if (livePos == std::string::npos || blankPos == std::string::npos || blankPos < livePos ||
+          blankPos + 1 != value.size()) {
         *error = "tube must look like tube=2L3B";
         return false;
       }
@@ -415,9 +425,11 @@ bool parseText(const std::string& text, bool whole, Position* position, std::str
       const std::size_t bracket = value.find('[');
       if (bracket != std::string::npos) {
         charges = value.substr(0, bracket);
-        const std::size_t close = value.find(']', bracket);
-        itemList = value.substr(
-            bracket + 1, close == std::string::npos ? std::string::npos : close - bracket - 1);
+        if (value.find(']', bracket) != value.size() - 1) {
+          *error = "items are listed in brackets that close the token, as in p1=3/4[saw,beer]";
+          return false;
+        }
+        itemList = value.substr(bracket + 1, value.size() - bracket - 2);
       }
       const std::size_t slash = charges.find('/');
       int hp = 0;
@@ -536,7 +548,7 @@ bool parseText(const std::string& text, bool whole, Position* position, std::str
 
   for (const std::string& entry : knownTokens) {
     const std::size_t colon = entry.find(':');
-    if (colon == std::string::npos) {
+    if (colon == std::string::npos || colon + 1 == entry.size()) {
       *error = "known must look like known=p1:0L,2B";
       return false;
     }
