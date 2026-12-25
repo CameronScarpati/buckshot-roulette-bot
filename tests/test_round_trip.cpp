@@ -30,24 +30,20 @@ GameState parse(const std::string& text) {
 using Tokens = std::map<std::string, int>;
 
 void countTokens(const std::string& line, Tokens* tokens) {
-  for (const char* token :
-       {" sawed", " inverted", " restraintused", " cuffed=", " skipped=", " known=p1", " known=p2",
-        " load=5:", " tally=p1", " tally=p2", " dir=ccw", " phoned=", " dealer=", "[", "0/"}) {
+  for (const char* token : {" sawed", " inverted", " flipped", " restraintused", " cuffed=",
+                            " skipped=", " known=p1", " known=p2", " load=5:", " tally=p1",
+                            " tally=p2", " dir=ccw", " phoned=", " dealer=", "[", "0/"}) {
     if (line.find(token) != std::string::npos) ++(*tokens)[token];
   }
 }
 
-/// `state` through the notation and back, as a state and as a line. A flip of
-/// a chamber a seat had already seen has no token, so it is compared apart: see
-/// the two tests on it below.
+/// `state` through the notation and back, as a state and as a line.
 void expectRoundTrip(const GameState& state, Tokens* tokens) {
   const std::string line = notation::print(state);
   countTokens(line, tokens);
   const GameState back = parse(line);
   EXPECT_EQ(notation::print(back), line);
-  GameState writable = state;
-  writable.tube.pinnedFlip = false;
-  EXPECT_TRUE(back == writable) << line;
+  EXPECT_TRUE(back == state) << line;
 }
 
 TEST(RoundTrip, EveryPositionOfADoubleOrNothingRoundComesBack) {
@@ -64,8 +60,8 @@ TEST(RoundTrip, EveryPositionOfADoubleOrNothingRoundComesBack) {
   }
   EXPECT_GT(positions, 4000);
   for (const char* token :
-       {" sawed", " inverted", " restraintused", " cuffed=", " skipped=", " known=p1", " known=p2",
-        " load=5:", " tally=p1", " tally=p2", "[", "0/"}) {
+       {" sawed", " inverted", " flipped", " restraintused", " cuffed=", " skipped=", " known=p1",
+        " known=p2", " load=5:", " tally=p1", " tally=p2", "[", "0/"}) {
     EXPECT_GT(tokens[token], 20) << "the sweep barely met" << token;
   }
 }
@@ -109,7 +105,6 @@ TEST(RoundTrip, AWholePositionKeepsItsPhoneReadsAndTheDealersMemory) {
       position.state = walk.state();
       position.dealerMemory = walk.memory();
       if (position.state.roundOver()) break;
-      position.state.tube.pinnedFlip = false;
       const int size = std::max<int>(2, position.state.tube.size());
       for (int read = walk.below(3); read > 0; --read) {
         UnseenRead unseen;
@@ -153,7 +148,7 @@ double worthToP1(const GameState& state) {
   return solve(state, RuleConfig::doubleOrNothing(1), options).value;
 }
 
-TEST(RoundTrip, AFlipOfAChamberTheOtherSeatSawIsLostInTheLine) {
+TEST(RoundTrip, TheFlippedTokenIsWhatTellsTheOldCountsFromTheNew) {
   // As a state, whichever shell p2 saw, p1 shoots p2. Half the time the chamber
   // was loaded blank, fires live and wins. Half the time it was loaded live and
   // fires blank, which leaves one blank shell: nobody can be hurt before the
@@ -163,18 +158,17 @@ TEST(RoundTrip, AFlipOfAChamberTheOtherSeatSawIsLostInTheLine) {
   EXPECT_NEAR(worthToP1(sawLive), 0.75, 1e-12);
   EXPECT_NEAR(worthToP1(sawBlank), 0.75, 1e-12);
 
-  // The line holds the moved counts and says nothing of the flip, so a reader
-  // takes them for the counts p1 was shown. Two blanks: nobody can be hurt
-  // before the tube ends, a half. Two live shells: p1 wins at once.
-  EXPECT_EQ(notation::print(sawLive), "p1=1/1 p2=1/1 tube=0L2B turn=p1 known=p2:0B");
-  EXPECT_EQ(notation::print(sawBlank), "p1=1/1 p2=1/1 tube=2L0B turn=p1 known=p2:0L");
-  EXPECT_NEAR(worthToP1(parse(notation::print(sawLive))), 0.5, 1e-12);
-  EXPECT_NEAR(worthToP1(parse(notation::print(sawBlank))), 1.0, 1e-12);
+  // The line holds the moved counts and says that they moved.
+  EXPECT_EQ(notation::print(sawLive), "p1=1/1 p2=1/1 tube=0L2B turn=p1 flipped known=p2:0B");
+  EXPECT_EQ(notation::print(sawBlank), "p1=1/1 p2=1/1 tube=2L0B turn=p1 flipped known=p2:0L");
+
+  // Without the token the counts are the ones p1 was shown. Two blanks: nobody
+  // can be hurt before the tube ends, a half. Two live shells: p1 wins at once.
+  EXPECT_NEAR(worthToP1(parse("p1=1/1 p2=1/1 tube=0L2B turn=p1 known=p2:0B")), 0.5, 1e-12);
+  EXPECT_NEAR(worthToP1(parse("p1=1/1 p2=1/1 tube=2L0B turn=p1 known=p2:0L")), 1.0, 1e-12);
 }
 
-/// Open: the notation has no token for this flip. The test above holds what
-/// happens now; this one is what a full round trip asks for.
-TEST(RoundTrip, DISABLED_AFlipOfAChamberTheOtherSeatSawComesBack) {
+TEST(RoundTrip, AFlipOfAChamberTheOtherSeatSawComesBack) {
   for (const char* seen : {"L", "B"}) {
     const GameState state = flippedBehindP1(seen);
     const GameState back = parse(notation::print(state));

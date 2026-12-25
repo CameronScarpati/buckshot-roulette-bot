@@ -124,6 +124,7 @@ p1=3/4[saw,beer] p2=2/4[mg] tube=2L3B turn=p1 cuffed=p2 sawed inverted known=p1:
 | `restraintused` | the seat to move has already spent a restraint this turn |
 | `sawed` | the barrel is sawed for the next shot |
 | `inverted` | an inverter flipped a chamber nobody has seen |
+| `flipped` | an inverter flipped a chamber a seat had already seen; `known=` names the type it fires as now and `tube=` holds the counts after the flip |
 | `known=p1:0L,2B` | seat 1 has seen the chamber (live) and shell 3 (blank) |
 | `dir=ccw` | turn order runs the other way after a remote |
 | `load=3` | the tube holds the third load of the round; `load=5:2L3B:4` is the fifth or a later one, with the fifth load's shells and item count |

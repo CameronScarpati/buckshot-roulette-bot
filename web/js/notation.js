@@ -6,8 +6,8 @@
 // is the order of its tray here: copies of an item next to each other are one
 // choice, and copies apart are separate ones. Printing follows the engine:
 // flags in its order, and the tube always with both counts (tube=1L0B, never
-// tube=1L). listcigs, phoned= and dealer= are kept as read and printed back;
-// the table does not show them.
+// tube=1L). flipped, listcigs, phoned= and dealer= are kept as read and printed
+// back; the table does not show them.
 
 import { ITEM_TOKENS, ITEMS } from './vocab.js';
 
@@ -31,6 +31,7 @@ export function emptyPosition() {
     restraintUsed: false,
     sawed: false,
     inverted: false,
+    flipped: false,
     known: { p1: {}, p2: {} },
     listCigs: false,
     phoned: { p1: [], p2: [] },
@@ -45,6 +46,11 @@ export function clonePosition(pos) {
     known: { p1: { ...pos.known.p1 }, p2: { ...pos.known.p2 } },
     phoned: { p1: [...pos.phoned.p1], p2: [...pos.phoned.p2] },
   };
+}
+
+/** Whether a seat has seen the chamber. */
+function chamberSeen(pos) {
+  return Boolean(pos.known.p1[0] || pos.known.p2[0]);
 }
 
 /** A seat's tray with its items packed from slot 1, in the same order. */
@@ -143,6 +149,8 @@ export function parseNotation(text) {
       pos.sawed = true;
     } else if (tok === 'inverted') {
       pos.inverted = true;
+    } else if (tok === 'flipped') {
+      pos.flipped = true;
     } else if (key === 'known') {
       knownTokens.push({ raw, value });
     } else if (tok === 'listcigs') {
@@ -207,6 +215,9 @@ export function parseNotation(text) {
       }
       pos.known[seat][off] = kind;
     }
+  }
+  if (pos.flipped && !chamberSeen(pos)) {
+    errors.push('flipped is for a chamber a seat has seen, as in known=p2:0L. Write inverted for one nobody has seen.');
   }
   return { ok: errors.length === 0, errors: [...new Set(errors)], pos };
 }
@@ -332,6 +343,8 @@ export function formatNotation(pos) {
   parts.push(`turn=${pos.turn}`);
   if (pos.sawed) parts.push('sawed');
   if (pos.inverted) parts.push('inverted');
+  // An edit can clear the chamber the flip was of, and the flip goes with it.
+  if (pos.flipped && chamberSeen(pos)) parts.push('flipped');
   if (pos.restraintUsed) parts.push('restraintused');
   if (pos.cuffed) parts.push(`cuffed=${pos.cuffed}`);
   if (pos.skipped) parts.push(`skipped=${pos.skipped}`);

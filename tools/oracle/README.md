@@ -71,6 +71,10 @@ The other tokens:
   its next turn starts (`RoundManager.gd` 308-325), so a seat named in both
   `cuffed=` and `skipped=` is refused, and so is `skipped=` on the seat to move
   while two or more seats are alive.
+* `flipped`: an Inverter flipped a chamber a seat had already seen. `known=`
+  names the type it fires as now and `tube=` holds the counts after the flip, as
+  the advisor prints them; the same position is `inverted` with the type and the
+  counts from before it.
 * `listcigs` (two seats only): the item list the Dealer built on its last pass
   holds p1's Cigarettes. See "Opponent models".
 * `phoned=pS@n[,n...]`: seat S used a Burner Phone at each of these tube sizes

@@ -24,6 +24,10 @@ namespace bsr {
 ///   restraintused      the seat to move has already spent a restraint
 ///   sawed              the barrel is sawed for the next shot
 ///   inverted           an inverter flipped a chamber nobody has seen
+///   flipped            an inverter flipped a chamber a seat had already seen;
+///                      known= names the type it fires as now, and tube= holds
+///                      the counts after the flip, which a seat that has not
+///                      seen the chamber does not know
 ///   known=p1:0L,2B     seat 1 has seen the chamber (live) and offset 2 (blank)
 ///   dir=ccw            turn order runs counter clockwise (a remote was used)
 ///   listcigs           the dealer's item list from its last pass still holds

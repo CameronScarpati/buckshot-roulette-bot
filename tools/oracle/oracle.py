@@ -1103,6 +1103,7 @@ MSG_DEALER_NOT_TO_MOVE = "dealer needs p2 to move"
 MSG_CUFFED_MID_TURN = "a cuffed seat cannot be in the middle of its turn"
 MSG_SEEN_NOT_KNOWN = "dealer=seen needs known=p2:0L or known=p2:0B"
 MSG_AIM_P1_UNSAWED = "dealer=aim:p1 needs the barrel sawed"
+MSG_FLIPPED_UNSEEN = "flipped is for a chamber a seat has seen, named by a known= token"
 MSG_WHOLE_POSITION_ONLY = "phoned and dealer are read only where a whole position is expected"
 MSG_SAW_MEMORY_CLASH = ("the dealer saws only when it aims at p1, so a sawed barrel cannot go with "
        "this dealer memory")
@@ -1180,7 +1181,7 @@ def parse_position(text: str, budget: int) -> Position:
     turn = 1
     cuffs: set[int] = set()
     skips: set[int] = set()
-    sawed = inverted = restraint = listcigs = False
+    sawed = inverted = flipped = restraint = listcigs = False
     direction = 1
     known: list[tuple[int, int, str]] = []
     reads: dict[int, list[int]] = {}
@@ -1193,6 +1194,9 @@ def parse_position(text: str, budget: int) -> Position:
             continue
         if low == "inverted":
             inverted = True
+            continue
+        if low == "flipped":
+            flipped = True
             continue
         if low == "restraintused":
             restraint = True
@@ -1301,6 +1305,16 @@ def parse_position(text: str, budget: int) -> Position:
     rb = sum(1 for t, _ in slots if t == "B")
     if rl > live or rb > blank:
         raise ValueError("known shells exceed the tube composition")
+    if flipped:
+        # The advisor names the type a flipped chamber fires as now and the
+        # counts after the flip.  A state here holds the shell as loaded.
+        if not slots or slots[0][0] is None or inverted:
+            raise ValueError(MSG_FLIPPED_UNSEEN)
+        now, seen = slots[0]
+        slots[0] = (flip(now), seen)
+        live += 1 if now == "B" else -1
+        blank += 1 if now == "L" else -1
+        inverted = True
 
     if (listcigs or dealer is not None) and n != 2:
         raise ValueError(MSG_TWO_SEATS_ONLY)

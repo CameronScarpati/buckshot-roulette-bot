@@ -272,6 +272,7 @@ bool parseText(const std::string& text, bool whole, Position* position, std::str
   int turnSeat = 0;
   bool sawed = false;
   bool inverted = false;
+  bool flipped = false;
   bool restraintUsed = false;
   bool tubeGiven = false;
   bool turnGiven = false;
@@ -339,6 +340,8 @@ bool parseText(const std::string& text, bool whole, Position* position, std::str
       tallyTokens.push_back(value);
     } else if (key == "inverted") {
       inverted = true;
+    } else if (key == "flipped") {
+      flipped = true;
     } else if (key == "restraintused") {
       restraintUsed = true;
     } else if (key == "dir") {
@@ -597,6 +600,15 @@ bool parseText(const std::string& text, bool whole, Position* position, std::str
     }
     result.tube.chamberInverted = true;
   }
+  if (flipped) {
+    if (result.tube.empty() || result.tube.truth[0] == Shell::Unknown) {
+      *error =
+          "flipped is for a chamber a seat has seen, named by a known= token; write inverted for "
+          "one nobody has seen";
+      return false;
+    }
+    result.tube.pinnedFlip = true;
+  }
 
   // A round that is already decided may leave the turn on a seat that is out,
   // which is exactly what the engine produces after a fatal shot.
@@ -727,6 +739,7 @@ std::string print(const GameState& state) {
   out << " turn=p" << (static_cast<int>(state.current) + 1);
   if (state.tube.sawed) out << " sawed";
   if (state.tube.chamberInverted) out << " inverted";
+  if (state.tube.pinnedFlip) out << " flipped";
   if (state.cuffUsedThisTurn) out << " restraintused";
   if (state.direction < 0) out << " dir=ccw";
   bool anyCuffed = false;

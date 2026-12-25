@@ -86,6 +86,9 @@ TEST(Notation, RejectsPositionsThatCannotExist) {
   parseFails("p1=2/2 p2=2/2 tube=1L1B turn=p1 known=p1:0L known=p2:0B");  // two answers, one shell
   parseFails("p1=2/2 p2=2/2 tube=1L1B turn=p1 inverted known=p1:0L");     // seen and inverted
   parseFails("p1=2/2 p2=2/2 tube=0L0B turn=p1 inverted");                 // nothing to invert
+  parseFails("p1=2/2 p2=2/2 tube=1L1B turn=p1 flipped");                  // flipped and unseen
+  parseFails("p1=2/2 p2=2/2 tube=1L1B turn=p1 flipped known=p2:1L");      // the wrong shell seen
+  parseFails("p1=2/2 p2=2/2 tube=0L0B turn=p1 flipped");                  // nothing to flip
 }
 
 TEST(Notation, AFinishedRoundMayLeaveTheTurnOnTheSeatThatDied) {
