@@ -229,16 +229,16 @@ draws them for every round. The engine carries the item count as a range (`items
 are not part of the rules the engine implements; they sit outside a round and change nothing
 inside one.
 
-**Multiplayer** (`engine/Config.cpp`, `multiplayer`). Two to four seats (`engine/Tube.h`,
-clamped in `cli/play.cpp`). No handcuffs. The pool is the nine minus Handcuffs, plus Jammer and
-Remote. Turn order runs around the table in a direction the state carries (`engine/State.h`),
-the next seat is the next living seat in that direction (`engine/State.cpp`, `nextSeat`), and a
-Remote flips the direction for everybody. A seat at zero charges is out for the round and is
-skipped by the turn order from then on. The pinned scripts cover only the single-player game,
-so the multiplayer rules are Sourced from the Multiplayer page where it says something and
-Assumed where it does not. The default after a reload is that whoever was to move keeps the
-turn, a sawed barrel does not survive a reload, every shot spends the saw, and each seat is
-dealt 2 items a load.
+**Multiplayer** (`engine/Config.cpp`, `multiplayer`). Two to four seats (`engine/Tube.h`;
+`--players` in `cli/play.cpp` takes 2 to 4 and refuses other numbers). No handcuffs. The pool
+is the nine minus Handcuffs, plus Jammer and Remote. Turn order runs around the table in a
+direction the state carries (`engine/State.h`), the next seat is the next living seat in that
+direction (`engine/State.cpp`, `nextSeat`), and a Remote flips the direction for everybody. A
+seat at zero charges is out for the round and is skipped by the turn order from then on. The
+pinned scripts cover only the single-player game, so the multiplayer rules are Sourced from the
+Multiplayer page where it says something and Assumed where it does not. The default after a
+reload is that whoever was to move keeps the turn, a sawed barrel does not survive a reload,
+every shot spends the saw, and each seat is dealt 2 items a load.
 
 ## Settings
 
@@ -249,8 +249,8 @@ the other answer. `RuleConfig::describe()` prints the ones that change answers i
 (`solver/Solver.cpp`, `describeAssumptions`), so no answer is ever quoted without the rules it
 was computed under.
 
-Eight of these settings are also command line options on both binaries. The name of the option
-is the name of the field, written the way options are written.
+Eight of these settings are also command line options on both binaries. The table gives the
+option for each field.
 
 | Field | Option | Values |
 |---|---|---|
