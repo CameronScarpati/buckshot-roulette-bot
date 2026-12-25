@@ -1161,14 +1161,16 @@ void printRanking(const SolveResult& result, const Position& position, const Rul
   const ActionValue& front = result.ranked.front();
   const double top = front.value;
   bool spentTie = false;
+  bool worthsDiffer = false;
   for (const ActionValue& entry : result.ranked) {
     // An opponent's ranking is sorted the other way, so the test has to be
     // symmetric or every row looks best.
-    const bool level = std::abs(top - entry.value) < 1e-9;
+    const bool level = std::abs(front.key - entry.key) < 1e-9;
     // A move that only spends an item is starred only when it leads outright,
     // as in SolveResult::bestActions.
     const bool best = level && (front.spendsOnly || !entry.spendsOnly);
     if (level && !best) spentTie = true;
+    if (best && std::abs(top - entry.value) >= 1e-9) worthsDiffer = true;
     // A stolen item makes for a long name, and a name that fills the column
     // used to run into the number after it.
     std::string name = entry.action.describe(result.mover);
@@ -1191,7 +1193,14 @@ void printRanking(const SolveResult& result, const Position& position, const Rul
   const bool rowsAreAverages = result.opponentKnownShells > 0 && result.mover != seat;
   const std::vector<Action> best = result.bestActions();
   if (best.size() > 1 && !rowsAreAverages) {
-    std::cout << "  " << best.size() << " moves tie at the top; any of them is optimal.\n";
+    if (worthsDiffer) {
+      // The seat to move cannot tell these apart, though their worth differs by
+      // a shell only the advised seat has seen.
+      std::cout << "  " << best.size() << " moves tie at the top for p" << (result.mover + 1)
+                << ", which has not seen what you have; it is taken to pick evenly among them.\n";
+    } else {
+      std::cout << "  " << best.size() << " moves tie at the top; any of them is optimal.\n";
+    }
   }
   if (spentTie) {
     std::cout << "  A move that only spends an item is listed after the moves it ties with and "

@@ -693,5 +693,15 @@ TEST(ExactValues, AnUnheardPhoneDoesNotShowTheOtherSeatWhatOnlyWeSaw) {
   EXPECT_EQ(result.ranked.front().action.describe(result.mover), "use Cigarettes");
 }
 
+TEST(ExactValues, MovesTheOtherSeatCannotTellApartAreATie) {
+  // p2 sees one live shell and one blank and no more. Shooting p1 wins on a live chamber and
+  // loses to the live shell behind a blank one. Shooting itself is the reverse. Each is 1/2.
+  const SolveResult result = solveText("p1=1/1 p2=1/1 tube=1L1B turn=p2 known=p1:0L",
+                                       RuleConfig::doubleOrNothing(1), optimal());
+  ASSERT_EQ(result.ranked.size(), 2u);
+  EXPECT_TRUE(result.hasTie());
+  EXPECT_EQ(result.bestActions().size(), 2u);
+}
+
 }  // namespace
 }  // namespace bsr

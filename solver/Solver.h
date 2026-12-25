@@ -80,6 +80,11 @@ struct SolveOptions {
 struct ActionValue {
   Action action;
   double value = 0.0;  ///< probability that the solved seat survives the round
+  /// The same chance as the seat to move reckons it from what it has seen, which
+  /// is what orders the moves and settles a tie. It is `value` for the solved
+  /// seat, and differs for another seat that has not seen a shell the solved
+  /// seat has.
+  double key = 0.0;
   /// The move spends an item and changes nothing else: Cigarettes at full
   /// charges, a Magnifying Glass on a chamber the seat has seen, a Burner Phone
   /// with one shell left, an Adrenaline used on its own. The game allows these

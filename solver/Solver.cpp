@@ -504,7 +504,7 @@ class Search {
 bool SolveResult::hasTie() const {
   if (ranked.size() < 2) return false;
   if (ranked[1].spendsOnly && !ranked[0].spendsOnly) return false;
-  return std::abs(ranked[0].value - ranked[1].value) < 1e-9;
+  return std::abs(ranked[0].key - ranked[1].key) < 1e-9;
 }
 
 std::vector<Action> SolveResult::bestActions(double tolerance) const {
@@ -513,7 +513,7 @@ std::vector<Action> SolveResult::bestActions(double tolerance) const {
   const ActionValue& front = ranked.front();
   for (const ActionValue& entry : ranked) {
     if (entry.spendsOnly && !front.spendsOnly) continue;
-    if (std::abs(front.value - entry.value) <= tolerance) best.push_back(entry.action);
+    if (std::abs(front.key - entry.key) <= tolerance) best.push_back(entry.action);
   }
   return best;
 }
@@ -977,6 +977,7 @@ static SolveResult solveAt(const Position& position, const RuleConfig& config,
     ActionValue entry;
     entry.action = row.action;
     entry.value = row.value;
+    entry.key = row.key;
     entry.spendsOnly = row.spendsOnly;
     result.ranked.push_back(entry);
   }
