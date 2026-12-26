@@ -24,7 +24,8 @@ import json
 import re
 import sys
 from collections import Counter
-from typing import NamedTuple
+from collections.abc import Callable, Iterable, Iterator
+from typing import TYPE_CHECKING, NamedTuple, Protocol, TypeAlias, TypedDict, Unpack
 
 # --------------------------------------------------------------------------
 # Items
@@ -120,11 +121,15 @@ class Seat(NamedTuple):
     skipped: bool  # was just skipped; cannot be cuffed again yet
 
 
+# One tube position: the resolved type 'L' or 'B', None while unresolved, and
+# the seats that have seen it, ascending.
+Slot: TypeAlias = tuple[str | None, tuple[int, ...]]
+
+
 class State(NamedTuple):
     seats: tuple[Seat, ...]
-    # one entry per tube position, 0 == chamber:
-    #   (resolved type 'L'/'B' or None, tuple of seat indices that have seen it)
-    slots: tuple[tuple[str | None, tuple[int, ...]], ...]
+    # one entry per tube position, 0 == chamber
+    slots: tuple[Slot, ...]
     live: int  # live shells still in the tube (resolved or not)
     blank: int  # blank shells still in the tube
     inverted: bool  # chamber fires as the complement of its shell
@@ -136,15 +141,18 @@ class State(NamedTuple):
     listcigs: bool  # the Dealer's stale item list holds p1's Cigarettes
     # (seat, item, gap) for each count the game keeps that a steal moved away
     # from the copies the seat holds, sorted; mirrors GameState::tallyGap
-    gaps: tuple = ()
+    gaps: tuple[tuple[int, int, int], ...] = ()
 
 
-def _fast_replace(cls):
+Branch: TypeAlias = tuple[float, State]  # (probability, state)
+
+
+def _fast_replace(cls: type[NamedTuple]) -> Callable[..., NamedTuple]:
     """A drop-in `_replace` for a NamedTuple, about twice as fast as the
     standard one; the search calls it millions of times."""
     index = {f: i for i, f in enumerate(cls._fields)}
 
-    def _replace(self, **changes):
+    def _replace(self: NamedTuple, **changes: object) -> NamedTuple:
         fields = list(self)
         for name, value in changes.items():
             fields[index[name]] = value
@@ -153,8 +161,8 @@ def _fast_replace(cls):
     return _replace
 
 
-Seat._replace = _fast_replace(Seat)
-State._replace = _fast_replace(State)
+Seat._replace = _fast_replace(Seat)  # type: ignore[method-assign, assignment]  # takes the same calls
+State._replace = _fast_replace(State)  # type: ignore[method-assign, assignment]  # takes the same calls
 
 
 def flip(t: str) -> str:
@@ -289,6 +297,11 @@ class Memory(NamedTuple):
     used_medicine: bool  # usingMedicine
 
 
+MemoryBranch: TypeAlias = tuple[float, State, Memory]  # (probability, state, memory)
+# (probability, label, state, memory) for one item or shot of the Dealer; the
+# memory is None after the shot, which ends the turn.
+Step: TypeAlias = tuple[float, str, State, Memory | None]
+
 FRESH = Memory(knows=False, known=None, target=None, used_medicine=False)
 
 
@@ -328,7 +341,7 @@ def seats_in(mask: int) -> tuple[int, ...]:
 
 def knowledge_branches(
     st: State, seat: int, limit: int | None = KNOWLEDGE_LIMIT, extra: dict[int, int] | None = None
-):
+) -> tuple[list[Branch], int, bool]:
     """The position as `seat` sees it, split into the ways the shells another
     seat has looked at could have fallen.
 
@@ -373,7 +386,7 @@ def knowledge_branches(
         if p <= 0.0:
             continue
         slots = list(blind.slots)
-        for idx, ty in zip(spots, combo):
+        for idx, ty in zip(spots, combo):  # noqa: B905 - a combo has one type for each spot
             seers = {w for w in st.slots[idx][1] if w != seat}
             seers |= set(seats_in(extra.get(idx, 0)))
             slots[idx] = (ty, tuple(sorted(seers)))
@@ -398,7 +411,11 @@ def phone_weights(n: int, uniform: bool) -> dict[int, float]:
     return w
 
 
-def read_masks(st: State, reads, seat: int, mode: str = "don") -> list[tuple[int, float]]:
+Read: TypeAlias = tuple[int, int]  # a phone read: (0-based seat, tube size at use)
+MaskOdds: TypeAlias = tuple[int, float]  # (bit mask of tube offsets, probability)
+
+
+def read_masks(st: State, reads: Iterable[Read], seat: int, mode: str = "don") -> list[MaskOdds]:
     """Distribution of the set of current offsets that `seat`'s unseen phone
     reads name, as [(bit mask of offsets, probability)] in ascending mask
     order.  `reads` holds (seat, size at use) pairs; those of other seats are
@@ -423,7 +440,9 @@ def read_masks(st: State, reads, seat: int, mode: str = "don") -> list[tuple[int
     return sorted((m, p) for m, p in dist.items() if p > 0.0)
 
 
-def expand_reads(st: State, reads, mode: str = "don") -> list[tuple[float, dict[int, int]]]:
+def expand_reads(
+    st: State, reads: tuple[Read, ...], mode: str = "don"
+) -> list[tuple[float, dict[int, int]]]:
     """Every combination of the reading seats' masks: [(weight, {offset: mask
     of seats whose read names it})], seats ascending."""
     out: list[tuple[float, dict[int, int]]] = [(1.0, {})]
@@ -440,14 +459,14 @@ def expand_reads(st: State, reads, mode: str = "don") -> list[tuple[float, dict[
     return out
 
 
-def healed(seat: "Seat", amount: int) -> int:
+def healed(seat: Seat, amount: int) -> int:
     """Healing below the floor does nothing at all: the faded band."""
     if seat.hp < HEAL_FLOOR:
         return seat.hp
     return min(seat.max_hp, seat.hp + amount)
 
 
-def shot_damage(seat: "Seat", dmg: int) -> int:
+def shot_damage(seat: Seat, dmg: int) -> int:
     """Charges left after a shot hits.  With a heal floor above one, a seat at
     or above the floor keeps at least one charge (the third story stage cuts
     its wire instead); below the floor any hit can kill.  A failed dose of
@@ -463,7 +482,7 @@ def unresolved_counts(st: State) -> tuple[int, int]:
     return st.live - rl, st.blank - rb
 
 
-def resolve(st: State, idx: int, viewer: int | None = None):
+def resolve(st: State, idx: int, viewer: int | None = None) -> list[tuple[float, State, str]]:
     """Branch on the type of position idx, marking it seen by `viewer`.
 
     Returns [(probability, state, drawn type)].  Unresolved positions are
@@ -511,7 +530,7 @@ def chamber_live_prob(st: State) -> float:
 def advance(st: State) -> State:
     """Pass the turn: skip the dead, and skip (and uncuff) the cuffed."""
     seats = st.seats
-    changed = None
+    changed: list[Seat] | None = None
     i = st.turn
     n = len(seats)
     for _ in range(2 * n + 2):
@@ -549,7 +568,19 @@ def finish(st: State, pass_turn: bool) -> State:
     return st
 
 
-def with_seat(st: State, i: int, **kw) -> State:
+if TYPE_CHECKING:
+
+    class SeatFields(TypedDict, total=False):
+        """The fields of Seat as keywords, any of them left out."""
+
+        hp: int
+        max_hp: int
+        items: tuple[int, ...]
+        cuffed: bool
+        skipped: bool
+
+
+def with_seat(st: State, i: int, **kw: Unpack[SeatFields]) -> State:
     seats = list(st.seats)
     seats[i] = seats[i]._replace(**kw)
     return st._replace(seats=tuple(seats))
@@ -570,6 +601,9 @@ def round_over(st: State) -> bool:
 # --------------------------------------------------------------------------
 # Solver
 # --------------------------------------------------------------------------
+
+
+Row: TypeAlias = tuple[str, float]  # one move: (its text, its value)
 
 
 class Solver:
@@ -686,7 +720,7 @@ class Solver:
 
     # ---- reload ---------------------------------------------------------
 
-    def reload_branches(self, st: State):
+    def reload_branches(self, st: State) -> list[Branch]:
         """A fresh load: shells by the mode's distribution; items dealt in pool
         order, passing over a type at its limit, and appended; cuffs and skips
         off; p1 to move; a sawed barrel
@@ -737,7 +771,7 @@ class Solver:
 
     # ---- moves ----------------------------------------------------------
 
-    def gen_moves(self, st: State):
+    def gen_moves(self, st: State) -> list[tuple[str, list[Branch]]]:
         """[(text, [(probability, state)])] in move order: shots (self, then
         the others ascending), own uses (item, copy, victim), the bare
         Adrenaline, then steals (victim, item, copy, target)."""
@@ -802,7 +836,7 @@ class Solver:
 
     # ---- effects --------------------------------------------------------
 
-    def shoot(self, st: State, tgt: int):
+    def shoot(self, st: State, tgt: int) -> list[Branch]:
         # The chamber's shell leaves the tube, so its type is drawn here and
         # the shell is not marked; the drawn type is what leaves the tube.
         t = st.slots[0][0]
@@ -815,7 +849,7 @@ class Solver:
         out = []
         for p, ty in cand:
             eff = flip(ty) if st.inverted else ty
-            seats = st.seats
+            seats: tuple[Seat, ...] | list[Seat] = st.seats
             if eff == "L":
                 seats = list(seats)
                 seats[tgt] = seats[tgt]._replace(hp=shot_damage(seats[tgt], 2 if st.sawed else 1))
@@ -852,7 +886,7 @@ class Solver:
             out.append((p, finish(s2, not keep)))
         return out
 
-    def use(self, st: State, a: int, it: int, tgt: int | None):
+    def use(self, st: State, a: int, it: int, tgt: int | None) -> list[Branch]:
         """Apply an item whose copy has already been removed from play."""
         if it == MG:
             return [(p, finish(s1, False)) for p, s1, _ in resolve(st, 0, viewer=a)]
@@ -862,7 +896,7 @@ class Solver:
             me = st.seats[a]
             return [(1.0, finish(with_seat(st, a, hp=healed(me, 1)), False))]
         if it in (CUFF, JAM):
-            s1 = with_seat(st, tgt, cuffed=True)._replace(cuffs_used=True)
+            s1 = with_seat(st, tgt, cuffed=True)._replace(cuffs_used=True)  # type: ignore[arg-type]  # these two items always have a target
             return [(1.0, finish(s1, False))]
         if it == SAW:
             return [(1.0, finish(st._replace(sawed=True), False))]
@@ -908,7 +942,7 @@ class Solver:
         self.dealer_memo[key] = v
         return v
 
-    def dealer_pass(self, st: State, mem: Memory):
+    def dealer_pass(self, st: State, mem: Memory) -> list[Step]:
         """One pass of a Dealer turn: it uses one item or fires one shot.
 
         Returns [(probability, label, state, memory)].  After an item the
@@ -926,7 +960,7 @@ class Solver:
                     out.append((p0 * p1 * p2, label, s2._replace(listcigs=bit), m2))
         return out
 
-    def dealer_uninvert(self, st: State):
+    def dealer_uninvert(self, st: State) -> list[Branch]:
         """Step 0.  In the game an Inverter writes the flipped type into the
         shell itself, so a pending inversion (only a written position has one
         here) becomes an ordinary shell of the type it fires as."""
@@ -961,7 +995,7 @@ class Solver:
         seen_blank = sum(1 for t, w in st.slots if t == "B" and DEALER in w)
         return st.live - seen_live == 0 or st.blank - seen_blank == 0
 
-    def dealer_read(self, st: State, mem: Memory):
+    def dealer_read(self, st: State, mem: Memory) -> list[MemoryBranch]:
         """Steps 1 and 2: the deduction (ENDLESS brain only, lines 96-104) and
         the last shell (both brains, lines 106-112)."""
         out = [(1.0, st, mem)]
@@ -1010,14 +1044,14 @@ class Solver:
         st = with_seat(st, PLAYER, items=drop_item(st.seats[PLAYER].items, it, 0))
         return note_steal(st, DEALER, it, self.mode)
 
-    def dealer_coin(self, st: State):
+    def dealer_coin(self, st: State) -> list[tuple[float, int]]:
         """CoinFlip, lines 421-431: [(probability, 0 or 1)].  The ENDLESS brain
         reads the whole tube's counts; the STORY brain flips a fair coin."""
         if self.brain == "endless" and st.live != st.blank:
             return [(1.0, 1 if st.live > st.blank else 0)]
         return [(0.5, 0), (0.5, 1)]
 
-    def dealer_act(self, st: State, mem: Memory):
+    def dealer_act(self, st: State, mem: Memory) -> list[Step]:
         """Steps 3 to 5: the item scan, the saw fallback and the shot."""
         me, you = st.seats[DEALER], st.seats[PLAYER]
         has_adr = ADR in me.items
@@ -1061,7 +1095,7 @@ class Solver:
             return out
         return self.dealer_shoot(st, mem)
 
-    def dealer_use(self, st: State, mem: Memory, it: int):
+    def dealer_use(self, st: State, mem: Memory, it: int) -> list[MemoryBranch]:
         """The effect of an item the Dealer has paid for: [(p, state, memory)].
 
         PHONE and INV follow the Dealer's script, not `use`: its phone may
@@ -1108,14 +1142,14 @@ class Solver:
             return out
         raise ValueError(f"the Dealer does not use item {it}")
 
-    def dealer_shoot(self, st: State, mem: Memory):
+    def dealer_shoot(self, st: State, mem: Memory) -> list[Step]:
         """Step 5, lines 268-280: shoot the target, or the coin's choice when
         there is none, with the ordinary shot.  The turn is then over."""
         if mem.target is not None:
             aims = [(1.0, mem.target)]
         else:
             aims = [(q, DEALER if coin == 0 else PLAYER) for q, coin in self.dealer_coin(st)]
-        out = []
+        out: list[Step] = []
         for q, tgt in aims:
             label = "shoot self" if tgt == DEALER else "shoot p1"
             out += [(q * p, label, s, None) for p, s in self.shoot(st, tgt)]
@@ -1123,11 +1157,11 @@ class Solver:
 
     # ---- entry point ----------------------------------------------------
 
-    def analyze(self, st: State, mem: Memory = FRESH):
+    def analyze(self, st: State, mem: Memory = FRESH) -> tuple[float, list[Row], int]:
         """Value of a root start and, when a choosing seat is to move, the value
         of each of its moves.  `mem` is the Dealer's memory when the Dealer is
         to move in the middle of its turn."""
-        acts: list[tuple[str, float]] = []
+        acts: list[Row] = []
         if self.dealer and st.turn == DEALER and st.slots and not round_over(st) and mem != FRESH:
             return self.dealer_value(st, mem), acts, self.nodes
         v = self.value(st)
@@ -1207,10 +1241,15 @@ class Refused(Exception):
     """A position that parses but cannot be solved as asked."""
 
 
+# What `dealer=` says: (core, whether med follows).  The core is a value of
+# DEALER_CORES, or None for med alone.
+DealerNote: TypeAlias = tuple[str | None, bool]
+
+
 class Position(NamedTuple):
     state: State
-    reads: tuple[tuple[int, int], ...]  # (0-based seat, size at use)
-    dealer: tuple[str | None, bool] | None  # (core, med) from dealer=
+    reads: tuple[Read, ...]  # (0-based seat, size at use)
+    dealer: DealerNote | None  # (core, med) from dealer=
 
 
 def parse_items(blob: str | None) -> list[int]:
@@ -1227,7 +1266,7 @@ def parse_items(blob: str | None) -> list[int]:
     return out
 
 
-def parse_dealer(value: str) -> tuple[str | None, bool]:
+def parse_dealer(value: str) -> DealerNote:
     parts = value.split(",")
     if "believes:l" in parts:
         raise ValueError(MSG_BELIEVES_LIVE)
@@ -1267,7 +1306,7 @@ def parse_position(text: str, budget: int) -> Position:
     direction = 1
     known: list[tuple[int, int, str]] = []
     reads: dict[int, list[int]] = {}
-    dealer: tuple[str | None, bool] | None = None
+    dealer: DealerNote | None = None
 
     for tok in text.split():
         low = tok.lower()
@@ -1375,7 +1414,7 @@ def parse_position(text: str, budget: int) -> Position:
     if turn in skips and sum(1 for h in hp.values() if h > 0) >= 2:
         raise ValueError(MSG_MOVER_SKIPPED.format(turn))
 
-    slots: list[tuple[str | None, tuple[int, ...]]] = [(None, ())] * (live + blank)
+    slots: list[Slot] = [(None, ())] * (live + blank)
     for who, off, ty in known:
         if off >= len(slots):
             raise ValueError(f"known offset {off} past the end of the tube")
@@ -1393,14 +1432,14 @@ def parse_position(text: str, budget: int) -> Position:
         if not slots or slots[0][0] is None or inverted:
             raise ValueError(MSG_FLIPPED_UNSEEN)
         now, seen = slots[0]
-        slots[0] = (flip(now), seen)
+        slots[0] = (flip(now), seen)  # type: ignore[arg-type]  # not None: tested above
         live += 1 if now == "B" else -1
         blank += 1 if now == "L" else -1
         inverted = True
 
     if (listcigs or dealer is not None) and n != 2:
         raise ValueError(MSG_TWO_SEATS_ONLY)
-    for who, sizes in reads.items():
+    for who, sizes in reads.items():  # noqa: B007 - names the key; only the sizes are tested
         if any(size < live + blank for size in sizes):
             raise ValueError(MSG_READ_TOO_SMALL)
     if dealer is not None:
@@ -1509,14 +1548,14 @@ def print_position(pos: Position) -> str:
 # --------------------------------------------------------------------------
 
 
-def root_memory(template: tuple[str | None, bool] | None, st: State) -> Memory:
+def root_memory(template: DealerNote | None, st: State) -> Memory:
     """The Dealer's memory at one root start, from the `dealer=` template.  For
     `seen` it holds the type the chamber drawn in this start fires as now."""
     if template is None:
         return FRESH
     core, med = template
     if core == "seen":
-        t0 = flip(st.slots[0][0]) if st.inverted else st.slots[0][0]
+        t0: str = flip(st.slots[0][0]) if st.inverted else st.slots[0][0]  # type: ignore[arg-type, assignment]  # the Dealer has seen the chamber, so every start holds its type
         return Memory(True, t0, aim(t0), med)
     if core == "believes:B":
         return Memory(True, "B", DEALER, med)
@@ -1547,7 +1586,9 @@ def check_solvable(pos: Position, seat: int, mode: str, opponent: str) -> None:
             raise Refused(MSG_DEALER_READ_TOO_SMALL.format(small[0]))
 
 
-def root_starts(pos: Position, seat: int, mode: str = "don", opponent: str = "optimal"):
+def root_starts(
+    pos: Position, seat: int, mode: str = "don", opponent: str = "optimal"
+) -> tuple[list[MemoryBranch], int, bool]:
     """The positions the solved seat could be in, with weights: one per way the
     unseen phone reads could have fallen, times one per way the shells other
     seats have looked at could have fallen.  Each start carries the Dealer's
@@ -1586,7 +1627,7 @@ def solve_position(
     opponent: str = "optimal",
     items_per_load: int | None = None,
     saw_survives: bool | None = None,
-):
+) -> tuple[float, list[Row], int, bool]:
     """Solve `pos` for the 0-based `seat`, averaging over what the seat cannot
     see: the shells only another seat has looked at, and where another seat's
     phone looked.
@@ -1634,7 +1675,7 @@ def run(
     opponent: str = "optimal",
     items_per_load: int | None = None,
     saw_survives: bool | None = None,
-):
+) -> tuple[float, dict[str, float], list[Row]]:
     value, order, _, _ = solve_position(
         parse_position(pos, reloads), seat - 1, mode, opponent, items_per_load, saw_survives
     )
@@ -1642,7 +1683,7 @@ def run(
 
 
 @contextlib.contextmanager
-def heal_floor(floor: int):
+def heal_floor(floor: int) -> Iterator[None]:
     global HEAL_FLOOR
     old, HEAL_FLOOR = HEAL_FLOOR, floor
     try:
@@ -1655,6 +1696,17 @@ def heal_floor(floor: int):
 # Self-test.  Every expected value below is computed by hand; the arithmetic
 # is written out in the comment above each case.
 # --------------------------------------------------------------------------
+
+
+# The two helpers of `selftest`, as the parts below take them; check_true takes
+# (name, condition, note).
+if TYPE_CHECKING:
+
+    class Check(Protocol):
+        def __call__(self, name: str, got: float, want: float, tol: float = 1e-9) -> None: ...
+
+
+CheckTrue: TypeAlias = Callable[[str, bool, str], None]
 
 
 def selftest() -> int:
@@ -1778,7 +1830,7 @@ def same_outcomes(got: dict[str, float], want: dict[str, float]) -> bool:
     return set(got) == set(want) and all(abs(got[k] - want[k]) < 1e-12 for k in want)
 
 
-def rules_selftest(check, check_true) -> None:
+def rules_selftest(check: Check, check_true: CheckTrue) -> None:
     """The game rules: reloads, loads, the phone, the stage-three clamp, the
     full legal set, ordered hands, unseen phone reads and the Dealer's seat
     keeping the saw."""
@@ -1963,13 +2015,14 @@ def rules_selftest(check, check_true) -> None:
     )
 
     # Unseen phone reads.
-    def masks(pos: str, seat: int):
+    def masks(pos: str, seat: int) -> list[MaskOdds]:
         p = parse_position(pos, 0)
         return read_masks(p.state, p.reads, seat)
 
-    def same_masks(got, want) -> bool:
+    def same_masks(got: list[MaskOdds], want: list[MaskOdds]) -> bool:
         return [m for m, _ in got] == [m for m, _ in want] and all(
-            abs(a - b) < 1e-12 for (_, a), (_, b) in zip(got, want)
+            abs(a - b) < 1e-12
+            for (_, a), (_, b) in zip(got, want)  # noqa: B905 - the lengths are equal here
         )
 
     got = masks("p1=2/2 p2=2/2 tube=1L2B turn=p1 phoned=p2@5", 1)
@@ -2129,7 +2182,7 @@ def rules_selftest(check, check_true) -> None:
     check("optimal ignores listcigs", a, b, 1e-15)
 
 
-def notation_selftest(check_true) -> None:
+def notation_selftest(check_true: CheckTrue) -> None:
     """Round trips and refusals, exact texts."""
     for given, want in (
         (
@@ -2283,12 +2336,12 @@ def notation_selftest(check_true) -> None:
         check_true(name, got == want, got)
 
 
-def dealer_selftest(check, check_true) -> None:
+def dealer_selftest(check: Check, check_true: CheckTrue) -> None:
     """Checks for the Dealer opponent: the hand-computed values first, then one
     or more checks per rule on single passes of a Dealer turn."""
     tight = 1e-12
 
-    def dealer(pos: str, mode: str = "don"):
+    def dealer(pos: str, mode: str = "don") -> tuple[float, dict[str, float], list[Row]]:
         return run(pos, reloads=0, mode=mode, opponent="dealer")
 
     # D1. p1=1/1 p2=1/1 tube=1L1B turn=p2, no items.  ENDLESS: L == B, fair
@@ -2430,25 +2483,27 @@ def dealer_selftest(check, check_true) -> None:
     check("dealer keeps the saw after its own blank", v, 0.0, tight)
 
     # ---- single passes ------------------------------------------------
-    def first_pass(pos: str, mode: str = "don", skips: bool = False, mem: Memory = FRESH):
+    def first_pass(
+        pos: str, mode: str = "don", skips: bool = False, mem: Memory = FRESH
+    ) -> tuple[Solver, list[Step]]:
         st = parse_state(pos, 0)
         if skips:
             st = skip_cuffed_mover(st)
         solver = Solver(PLAYER, mode, "dealer")
         return solver, solver.dealer_pass(st, mem)
 
-    def mass(outs) -> dict[str, float]:
+    def mass(outs: list[Step]) -> dict[str, float]:
         out: dict[str, float] = {}
         for p, label, _, _ in outs:
             out[label] = out.get(label, 0.0) + p
         return out
 
-    def check_mass(name: str, outs, want: dict[str, float]) -> None:
+    def check_mass(name: str, outs: list[Step], want: dict[str, float]) -> None:
         got = mass(outs)
         ok = set(got) == set(want) and all(abs(got[k] - want[k]) < tight for k in want)
         check_true(name, ok, f"{ {k: round(v, 6) for k, v in sorted(got.items())} }")
 
-    def hands(outs) -> set[str]:
+    def hands(outs: list[Step]) -> set[str]:
         return {" ".join(print_state(s).split()[:2]) for _, _, s, _ in outs}
 
     # The coin: ENDLESS follows the counts, STORY is fair.
@@ -2489,7 +2544,7 @@ def dealer_selftest(check, check_true) -> None:
     sv, outs = first_pass("p1=2/2 p2=2/2[mg] tube=1L1B turn=p2")
     check_mass("dealer glass: used first", outs, {"use Magnifying Glass": 1.0})
     ok = all(
-        mass(sv.dealer_pass(s, m)) == {("shoot p1" if s.slots[0][0] == "L" else "shoot self"): 1.0}
+        mass(sv.dealer_pass(s, m)) == {("shoot p1" if s.slots[0][0] == "L" else "shoot self"): 1.0}  # type: ignore[arg-type]  # an item step keeps a memory
         for _, _, s, m in outs
     )
     check_true("dealer glass: shot follows the shell", ok, "live -> p1, blank -> self")
@@ -2501,7 +2556,9 @@ def dealer_selftest(check, check_true) -> None:
     sv, outs = first_pass("p1=2/2 p2=2/2[saw] tube=2L1B turn=p2")
     check_mass("dealer saw fallback: endless L > B", outs, {"use Hand Saw": 1.0})
     check_mass(
-        "dealer saw fallback: then p1", sv.dealer_pass(outs[0][2], outs[0][3]), {"shoot p1": 1.0}
+        "dealer saw fallback: then p1",
+        sv.dealer_pass(outs[0][2], outs[0][3]),  # type: ignore[arg-type]  # an item step keeps a memory
+        {"shoot p1": 1.0},
     )
     _, outs = first_pass("p1=2/2 p2=2/2[saw] tube=1L2B turn=p2")
     check_mass("dealer saw fallback: endless L < B", outs, {"shoot self": 1.0})
@@ -2516,7 +2573,7 @@ def dealer_selftest(check, check_true) -> None:
     check_mass("dealer fresh: saw coin", outs, {"use Hand Saw": 0.5, "shoot self": 0.5})
     check_true(
         "dealer fresh: saw aims at p1",
-        all(m.target == PLAYER for _, label, _, m in outs if label == "use Hand Saw"),
+        all(m.target == PLAYER for _, label, _, m in outs if label == "use Hand Saw"),  # type: ignore[union-attr]  # an item step keeps a memory
         "target p1",
     )
     aim_self = Memory(False, None, DEALER, False)
@@ -2603,7 +2660,7 @@ def dealer_selftest(check, check_true) -> None:
         starts, _, _ = root_starts(parse_position(text + " dealer=seen", 0), 0, "don", "dealer")
         ok = len(starts) == len(weights)
         for w, st, mem in starts:
-            now = flip(st.slots[0][0])
+            now = flip(st.slots[0][0])  # type: ignore[arg-type]  # dealer=seen: the chamber is drawn
             ok = (
                 ok
                 and st.inverted
@@ -2633,7 +2690,7 @@ def dealer_selftest(check, check_true) -> None:
             and s.slots[6:] == ((None, ()),) * 2
             for _, s, _ in starts
         )
-        and all(m == Memory(True, s.slots[0][0], aim(s.slots[0][0]), False) for _, s, m in starts)
+        and all(m == Memory(True, s.slots[0][0], aim(s.slots[0][0]), False) for _, s, m in starts)  # type: ignore[arg-type]  # dealer=seen: the chamber is drawn
     )
     check_true(
         "dealer: every seen shell is drawn",
@@ -2676,7 +2733,7 @@ def dealer_selftest(check, check_true) -> None:
     for mode in ("don", "story"):
         sv, outs = first_pass("p1=2/2 p2=2/2[mg,beer] tube=1L2B turn=p2", mode)
         _, _, s, m = next(o for o in outs if o[2].slots[0][0] == "B")
-        after = sv.dealer_pass(s, m)
+        after = sv.dealer_pass(s, m)  # type: ignore[arg-type]  # an item step keeps a memory
         check_mass(f"dealer {mode} beer after glass: beer", after, {"use Beer": 1.0})
         m2 = after[0][3]
         want = (
@@ -2687,7 +2744,7 @@ def dealer_selftest(check, check_true) -> None:
         check_true(f"dealer {mode} beer after glass: memory", m2 == want, f"{m2}")
         check_mass(
             f"dealer {mode} beer after glass: stale target",
-            sv.dealer_pass(after[0][2], m2),
+            sv.dealer_pass(after[0][2], m2),  # type: ignore[arg-type]  # an item step keeps a memory
             {"shoot self": 1.0},
         )
 
@@ -2715,15 +2772,15 @@ def dealer_selftest(check, check_true) -> None:
     # The Inverter writes a live shell and moves the counts.
     sv, outs = first_pass("p1=2/2 p2=2/2[mg,inv] tube=1L2B turn=p2")
     _, _, s, m = next(o for o in outs if o[2].slots[0][0] == "B")
-    after = sv.dealer_pass(s, m)
+    after = sv.dealer_pass(s, m)  # type: ignore[arg-type]  # an item step keeps a memory
     s2, m2 = after[0][2], after[0][3]
     check_true(
         "dealer inverter: known blank made live",
         mass(after) == {"use Inverter": 1.0}
         and s2.slots[0] == ("L", (DEALER,))
         and (s2.live, s2.blank) == (2, 1)
-        and m2.known == "L"
-        and m2.target == PLAYER,
+        and m2.known == "L"  # type: ignore[union-attr]  # an item step keeps a memory
+        and m2.target == PLAYER,  # type: ignore[union-attr]  # an item step keeps a memory
         f"chamber={s2.slots[0]} counts={s2.live}L{s2.blank}B",
     )
     # STORY keeps "blank" through a Beer, so the Inverter meets a fresh,
@@ -2731,8 +2788,8 @@ def dealer_selftest(check, check_true) -> None:
     # live (2/3, the counts become 2L1B).  Either way the chamber is live.
     sv, outs = first_pass("p1=2/2 p2=2/2[mg,beer,inv] tube=1L3B turn=p2", "story")
     _, _, s, m = next(o for o in outs if o[2].slots[0][0] == "B")
-    after = sv.dealer_pass(s, m)
-    inv = sv.dealer_pass(after[0][2], after[0][3])
+    after = sv.dealer_pass(s, m)  # type: ignore[arg-type]  # an item step keeps a memory
+    inv = sv.dealer_pass(after[0][2], after[0][3])  # type: ignore[arg-type]  # an item step keeps a memory
     check_true(
         "dealer inverter: unseen chamber",
         mass(inv) == {"use Inverter": 1.0} and all(o[2].slots[0] == ("L", (DEALER,)) for o in inv),
@@ -2764,7 +2821,7 @@ def dealer_selftest(check, check_true) -> None:
     check_mass("dealer medicine: used", outs, {"use Expired Medicine": 1.0})
     check_true(
         "dealer medicine: once per turn",
-        all("use Expired Medicine" not in mass(sv.dealer_pass(s, m)) for _, _, s, m in outs),
+        all("use Expired Medicine" not in mass(sv.dealer_pass(s, m)) for _, _, s, m in outs),  # type: ignore[arg-type]  # an item step keeps a memory
         "second copy left unused",
     )
     _, outs = first_pass("p1=2/2 p2=1/4[med] tube=2L2B turn=p2")
@@ -2810,7 +2867,7 @@ def dealer_selftest(check, check_true) -> None:
     )
     ok = True
     for _, _, s, m in outs:
-        nxt = sv.dealer_pass(s, m)
+        nxt = sv.dealer_pass(s, m)  # type: ignore[arg-type]  # an item step keeps a memory
         ok = ok and mass(nxt) == {"steal Cigarettes from p1 and use it": 1.0}
         ok = ok and all(not s2.listcigs and s2.seats[DEALER].hp == 3 for _, _, s2, _ in nxt)
     check_true("stealing the last Cigarettes clears listcigs", ok, "every branch")
@@ -2839,7 +2896,7 @@ def dealer_selftest(check, check_true) -> None:
     )
     check_true(
         "dealer stale list: no medicine after",
-        all(set(mass(sv.dealer_pass(s, m))) <= {"shoot self", "shoot p1"} for _, _, s, m in outs),
+        all(set(mass(sv.dealer_pass(s, m))) <= {"shoot self", "shoot p1"} for _, _, s, m in outs),  # type: ignore[arg-type]  # an item step keeps a memory
         "shoots on pass 2",
     )
 

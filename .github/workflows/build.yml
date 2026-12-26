@@ -96,6 +96,26 @@ jobs:
           cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=OFF
           clang-tidy --quiet -p build engine/*.cpp solver/*.cpp cli/*.cpp
 
+  scripts:
+    # The Python solver and the scripts beside it: lint rules, format and types
+    # as pyproject.toml sets them, and shellcheck over the shell scripts.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install the checkers
+        run: pip install ruff==0.17.8 mypy==2.5.0 shellcheck-py==0.12.0.1
+      - name: Check lint rules
+        run: ruff check .
+      - name: Check formatting
+        run: ruff format --check .
+      - name: Check types
+        run: mypy
+      - name: Check the shell scripts
+        run: shellcheck tools/*.sh
+
   sanitizers:
     # Index arithmetic and a hand-rolled hash deserve a run under the address
     # and undefined behaviour sanitizers.

@@ -13,7 +13,7 @@ import re
 import sys
 
 sys.path.insert(0, sys.argv[1])
-import oracle  # noqa: E402
+import oracle
 
 TALLY = re.compile(r" tally=p(\d+):(\S+)")
 GAP = re.compile(r"([a-z]+)([+-]\d+)")
@@ -37,7 +37,7 @@ def answer(line: str) -> str:
         solver.loads = [((int(load.group(2)), int(load.group(3))), 1.0)]
         solver.per_load = int(load.group(4))
     with oracle.heal_floor(int(floor)):
-        value, rows = 0.0, {}
+        value, rows = 0.0, {}  # type: float, dict[str, float]
         starts, _, _ = oracle.root_starts(position, int(seat) - 1, mode, opponent)
         for weight, start, memory in starts:
             worth, moves, _ = solver.analyze(start, memory)

@@ -25,6 +25,22 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import TYPE_CHECKING, TypedDict
+
+if TYPE_CHECKING:
+
+    class Move(TypedDict):
+        action: str
+        value: float
+
+    class Answer(TypedDict, total=False):
+        """What both solvers print as JSON, as far as it is read here."""
+
+        value: float
+        actions: list[Move]
+        refused: bool
+        nodeLimitHit: bool
+
 
 REPO = Path(__file__).resolve().parent.parent
 ORACLE = REPO / "tools" / "oracle" / "oracle.py"
@@ -301,7 +317,7 @@ def random_positions(
     top = DEFAULT_MAX_ITEMS["solver"] if max_items is None else max_items
     pool = tubes(max_shells)
     other = "p2" if seat == 1 else "p1"
-    out = []
+    out: list[str] = []
     while len(out) < count:
         tube = rng.choice(pool)
         live = int(tube.split("L")[0])
@@ -352,7 +368,7 @@ def random_dealer_positions(
     pool = DEALER_ITEMS[mode]
     top = DEFAULT_MAX_ITEMS["dealer"] if max_items is None else max_items
     shell_pool = tubes(max_shells)
-    out = []
+    out: list[str] = []
     while len(out) < count:
         tube = rng.choice(shell_pool)
         live = int(tube.split("L")[0])
@@ -445,7 +461,7 @@ def run_advisor(
     opponent: str = "solver",
     items_per_load: int | None = None,
     node_limit: int | None = None,
-) -> dict:
+) -> Answer:
     result = subprocess.run(
         [
             binary,
@@ -467,7 +483,7 @@ def run_advisor(
     )
     if result.returncode != 0:
         raise RuntimeError(f"advisor failed on {position}: {result.stderr.strip()}")
-    return json.loads(result.stdout)
+    return json.loads(result.stdout)  # type: ignore[no-any-return]  # typed Any; both solvers print one object
 
 
 def run_oracle(
@@ -478,7 +494,7 @@ def run_oracle(
     mode: str = "don",
     opponent: str = "solver",
     items_per_load: int | None = None,
-) -> dict:
+) -> Answer:
     result = subprocess.run(
         [
             sys.executable,
@@ -502,13 +518,13 @@ def run_oracle(
         # A position refused at solve time still prints its JSON answer, with
         # refused set; anything else is a failure of the oracle itself.
         try:
-            answer = json.loads(result.stdout)
+            answer: Answer = json.loads(result.stdout)
         except json.JSONDecodeError:
             answer = {}
         if answer.get("refused"):
             return answer
         raise RuntimeError(f"oracle failed on {position}: {result.stderr.strip()}")
-    return json.loads(result.stdout)
+    return json.loads(result.stdout)  # type: ignore[no-any-return]  # typed Any; both solvers print one object
 
 
 # The C++ advisor names the victim of a stolen Handcuffs or Jammer ("steal
@@ -519,7 +535,7 @@ def run_oracle(
 STEAL_TARGET = re.compile(r" on p\d+$")
 
 
-def fold_steal_targets(actions: list[dict], seat: int) -> dict[str, float]:
+def fold_steal_targets(actions: list[Move], seat: int) -> dict[str, float]:
     """Advisor rows keyed by the oracle's action text.
 
     The seat to move never reads "shoot p<its own number>" (it reads "shoot
@@ -682,7 +698,7 @@ def main() -> int:
                 args.random, args.seed, args.max_items, args.max_shells, args.seat
             )
 
-    def check(position: str):
+    def check(position: str) -> list[str] | Exception | None:
         try:
             return compare(
                 position,
@@ -696,13 +712,13 @@ def main() -> int:
                 args.items_per_load,
                 args.node_limit,
             )
-        except Exception as error:  # noqa: BLE001 - report and keep going
+        except Exception as error:  # report and keep going
             return error
 
     failures = 0
     skipped = 0
     with ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
-        for position, problems in zip(positions, pool.map(check, positions)):
+        for position, problems in zip(positions, pool.map(check, positions)):  # noqa: B905 - one result for each position
             if isinstance(problems, Exception):
                 print(f"FAIL {position}\n     {problems}", flush=True)
                 failures += 1

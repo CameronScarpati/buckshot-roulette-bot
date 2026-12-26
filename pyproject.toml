@@ -1,0 +1,25 @@
+# This is a C++ project. This file only sets the checks (ruff and mypy) of its three Python tools.
+# Run from the repository root: ruff check, ruff format --check, mypy.
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "UP", "B", "SIM", "RUF"]
+ignore = [
+    "E501",   # the formatter wraps lines
+    "RUF005", # this code joins lists and tuples with +, which builds the same value as [*a, b]
+]
+
+[tool.mypy]
+strict = true
+warn_unreachable = true
+# Some names hold another type later in a function; each use is checked against the type held there.
+# Needs mypy 2 or newer.
+allow_redefinition = true
+python_version = "3.11"
+files = ["tools/oracle/oracle.py", "tools/compare_solvers.py", "tests/oracle_answers.py"]
+# Finds the module oracle when tests/oracle_answers.py is checked alone; the script gets this folder
+# on its command line.
+mypy_path = "$MYPY_CONFIG_FILE_DIR/tools/oracle"

@@ -5,9 +5,11 @@
 /build
 
 /cmake-build-debug-coverage
-# Python bytecode
+# Python bytecode and the checkers' caches
 __pycache__/
 *.pyc
+.mypy_cache/
+.ruff_cache/
 
 # The Emscripten build, and its two files once copied next to the page
 /build-web
