@@ -3,7 +3,7 @@
 
 import { itemSvg } from './icons.js';
 import { chanceText, readWritten } from './knowledge.js';
-import { clonePosition, formatCommand, formatNotation, packTray, parseNotation, readPaste, seatOption, validatePosition } from './notation.js';
+import { chamberSeen, clonePosition, formatCommand, formatNotation, packTray, parseNotation, readPaste, seatOption, validatePosition } from './notation.js';
 import { renderRanking } from './ranking.js';
 import * as session from './session.js';
 import { app, reducedMotion } from './state.js';
@@ -172,6 +172,8 @@ export function createAdvise({ table, panel }) {
   }
 
   function render() {
+    // A flip is of a chamber someone has seen. It ends when an edit clears that chamber.
+    if (!chamberSeen(st.pos)) st.pos.flipped = false;
     renderBoard();
     renderSide();
   }

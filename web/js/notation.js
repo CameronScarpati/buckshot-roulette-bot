@@ -74,7 +74,7 @@ function readTally(list) {
 }
 
 /** Whether a seat has seen the chamber. */
-function chamberSeen(pos) {
+export function chamberSeen(pos) {
   return Boolean(pos.known.p1[0] || pos.known.p2[0]);
 }
 

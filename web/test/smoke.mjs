@@ -18,6 +18,7 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 
+import { createAdvise } from '../js/advise.js';
 import * as page from '../js/contract.js';
 import { readWritten } from '../js/knowledge.js';
 import {
@@ -995,6 +996,26 @@ expect(engine.newRound('story3', 9, 2, 'human').ok.seats[0].max === 5, 'story 3 
   await browser.press('h');
   expect(same(played.hint, engine.rank().ok), 'the hint shown is of the new round');
   play.leave();
+
+  // In Advise, a flipped chamber is cleared and marked as seen again.
+  app.mode = 'advise';
+  const dialog = element({}, () => null);
+  const form = element({ elements: { kind: element(), seenP1: element(), seenP2: element() } });
+  dialog.querySelector = (selector) => (selector === 'form' ? form : null);
+  document.getElementById = (id) => (id === 'dlg-shell' ? dialog : element());
+  const advise = createAdvise({ table: element(), panel: panel({ '#a-ask': element({}, () => element()) }) });
+  const markChamber = (kind) => {
+    advise.state.editShell = 0;
+    form.elements.kind.value = kind;
+    form.elements.seenP2.checked = true;
+    dialog.returnValue = 'save';
+    for (const handler of dialog.on.close) handler();
+    return formatNotation(advise.state.pos);
+  };
+  advise.open('p1=3/4 p2=3/4 tube=2L3B turn=p1 flipped known=p2:0L');
+  expect(/ flipped /.test(markChamber('blank')), 'a flipped chamber stays flipped when its type is edited');
+  expect(!/flipped/.test(markChamber('unknown')), 'a chamber nobody has seen is not flipped');
+  expect(!/flipped/.test(markChamber('live')), 'a chamber that was cleared and seen again is not flipped');
   browser.leave();
 }
 
