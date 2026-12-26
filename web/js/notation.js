@@ -269,6 +269,7 @@ export function parseNotation(text) {
         errors.push(`Offset ${off} is past the end of the tube, which holds ${total}.`);
         continue;
       }
+      if (pos.known[seat][off] && pos.known[seat][off] !== kind) errors.push(`Shell ${off + 1} is named as both live and blank.`);
       pos.known[seat][off] = kind;
     }
   }
@@ -362,9 +363,15 @@ export function readPaste(text) {
     out.reloads = 1;
     out.notes.push('Without --reloads the advisor looks through 2, further than this page does, so reloads is set to 1.');
   }
-  if (seat !== null && out.notation !== null) {
+  if (out.notation !== null) {
     const mover = parseNotation(out.notation).pos.turn.slice(1);
-    if (seat !== mover) out.notes.push(`This page advises the seat to move, seat ${mover}, so --seat ${seat} is ignored.`);
+    if (seat === null) {
+      if (mover === '2' && out.opponent === 'solver') {
+        out.notes.push('Without --seat the advisor answers for seat 1. This page advises the seat to move, seat 2.');
+      }
+    } else if (seat !== mover) {
+      out.notes.push(`This page advises the seat to move, seat ${mover}, so --seat ${seat} is ignored.`);
+    }
   }
   return out;
 }
@@ -480,6 +487,13 @@ export function validatePosition(pos) {
       merged[off] = v;
     }
   }
+  for (const seat of SEATS) {
+    for (const size of pos.phoned[seat]) {
+      if (size < total) {
+        out.push(`${label[seat]} used a Burner Phone at ${size} shells (phoned=${seat}@${size}), but the tube holds ${total}. Take shells out, or paste the position without that token.`);
+      }
+    }
+  }
   const knownLive = Object.values(merged).filter((v) => v === 'live').length;
   const knownBlank = Object.values(merged).filter((v) => v === 'blank').length;
   if (knownLive > pos.live) out.push('More shells are marked live than the tube holds.');
@@ -488,6 +502,7 @@ export function validatePosition(pos) {
     out.push(SEEN_AND_INVERTED);
   }
   if (pos.cuffed && pos.cuffed === pos.turn) out.push('The seat to move cannot be handcuffed.');
+  if (pos.skipped && pos.skipped === pos.turn) out.push('The seat to move has its turn back, so it cannot be marked as having lost a turn.');
   if (pos.cuffed && pos.cuffed === pos.skipped) out.push('A seat cannot be cuffed and owed a turn at once.');
   return [...new Set(out)];
 }

@@ -716,6 +716,8 @@ expect(engine.newRound('story3', 9, 2, 'human').ok.seats[0].max === 5, 'story 3 
   const refusedTexts = [
     ['p1=4/4 p2=4/4 tube=2L3B turn=p1 inverted flipped known=p1:0L', INVERTED],
     ['p1=4/4 p2=4/4 tube=2L3B turn=p1 inverted known=p2:0B', INVERTED],
+    ['p1=4/4 p2=4/4 tube=2L3B turn=p1 known=p1:0L known=p1:0B', 'Shell 1 is named as both live and blank.'],
+    ['p1=4/4 p2=4/4 tube=2L3B turn=p1 known=p2:1L,1B', 'Shell 2 is named as both live and blank.'],
     ['p1=4/4[saw p2=4/4 tube=2L3B turn=p1', unclosed('p1')],
     ['p1=4/4[saw p2=4/4[mg] tube=2L3B turn=p1', unclosed('p1')],
     ['p1=4/4 p2=4/4[ tube=2L3B turn=p1', unclosed('p2')],
@@ -754,6 +756,20 @@ expect(engine.newRound('story3', 9, 2, 'human').ok.seats[0].max === 5, 'story 3 
     expect(engine.advise(text, 'solver', 0).ok.refused === null, `the engine reads ${text}`);
   }
   expect(parseNotation('p1=4/4[saw, beer] p2=4/4[] tube=2L3B').ok, 'the page reads a spaced list');
+
+  // Edits on the table that the engine refuses. The page says so before it asks.
+  for (const [text, why] of [
+    ['p1=4/4 p2=4/4 tube=2L2B turn=p1 phoned=p2@3', /^Seat 2 used a Burner Phone at 3 shells \(phoned=p2@3\), but the tube holds 4\./],
+    ['p1=4/4 p2=4/4 tube=2L2B turn=p2 skipped=p2', /^The seat to move has its turn back/],
+  ]) {
+    const problems = validatePosition(parseNotation(text).pos);
+    expect(problems.length === 1 && why.test(problems[0]), `the page names one problem in ${text}: ${problems.join(' ')}`);
+    problems.forEach((problem) => voice(problem, 'a problem the page names'));
+    expect(/^The position cannot be used: /.test(engine.advise(text, 'solver', 0).ok.refused), `the engine refuses ${text}`);
+  }
+  for (const text of ['p1=4/4 p2=4/4 tube=1L2B turn=p1 phoned=p2@3', 'p1=4/4 p2=4/4 tube=2L2B turn=p1 skipped=p2']) {
+    expect(validatePosition(parseNotation(text).pos).length === 0, `the page names no problem in ${text}`);
+  }
 
   // Emptying a tray in the editor leaves the tally of the item that was in it.
   const text = 'p1=4/4[cig] p2=4/4 tube=2L3B turn=p1 load=2 tally=p1:cig-1';
@@ -798,6 +814,8 @@ expect(engine.newRound('story3', 9, 2, 'human').ok.seats[0].max === 5, 'story 3 
   told(line(' --reloads 0 --seat 2'), 1, '--seat 2 with seat 1 to move');
   told(line(' --reloads 0 --seat 2', second), 0, '--seat 2 with seat 2 to move');
   told(line(' --reloads 0 --seat 1', second), 1, '--seat 1 with seat 2 to move');
+  told(line(' --reloads 0', second), 1, 'no --seat with seat 2 to move');
+  told(line(' --reloads 0 --opponent dealer', second), 0, 'no --seat against the dealer');
   const alone = readPaste(TEXT);
   expect(alone.opponent === null && alone.reloads === null, 'a position alone sets no option');
   told(alone, 0, 'a position alone');
