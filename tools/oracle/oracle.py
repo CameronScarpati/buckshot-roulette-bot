@@ -33,13 +33,30 @@ from typing import NamedTuple
 MG, BEER, CIG, CUFF, SAW, PHONE, ADR, INV, MED, JAM, REM = range(11)
 
 ITEM_NAMES = (
-    "Magnifying Glass", "Beer", "Cigarettes", "Handcuffs", "Hand Saw",
-    "Burner Phone", "Adrenaline", "Inverter", "Expired Medicine",
-    "Jammer", "Remote",
+    "Magnifying Glass",
+    "Beer",
+    "Cigarettes",
+    "Handcuffs",
+    "Hand Saw",
+    "Burner Phone",
+    "Adrenaline",
+    "Inverter",
+    "Expired Medicine",
+    "Jammer",
+    "Remote",
 )
 ITEM_TOKENS = {
-    "mg": MG, "beer": BEER, "cig": CIG, "cuff": CUFF, "saw": SAW,
-    "phone": PHONE, "adr": ADR, "inv": INV, "med": MED, "jam": JAM, "rem": REM,
+    "mg": MG,
+    "beer": BEER,
+    "cig": CIG,
+    "cuff": CUFF,
+    "saw": SAW,
+    "phone": PHONE,
+    "adr": ADR,
+    "inv": INV,
+    "med": MED,
+    "jam": JAM,
+    "rem": REM,
 }
 TOKEN_OF = {v: k for k, v in ITEM_TOKENS.items()}
 
@@ -98,9 +115,9 @@ EPS = 1e-9
 class Seat(NamedTuple):
     hp: int
     max_hp: int
-    items: tuple[int, ...]   # in the order the seat received them, oldest first
+    items: tuple[int, ...]  # in the order the seat received them, oldest first
     cuffed: bool
-    skipped: bool            # was just skipped; cannot be cuffed again yet
+    skipped: bool  # was just skipped; cannot be cuffed again yet
 
 
 class State(NamedTuple):
@@ -108,15 +125,15 @@ class State(NamedTuple):
     # one entry per tube position, 0 == chamber:
     #   (resolved type 'L'/'B' or None, tuple of seat indices that have seen it)
     slots: tuple[tuple[str | None, tuple[int, ...]], ...]
-    live: int                # live shells still in the tube (resolved or not)
-    blank: int               # blank shells still in the tube
-    inverted: bool           # chamber fires as the complement of its shell
+    live: int  # live shells still in the tube (resolved or not)
+    blank: int  # blank shells still in the tube
+    inverted: bool  # chamber fires as the complement of its shell
     sawed: bool
-    turn: int                # 0-based seat index to move
-    direction: int           # +1 == cw, -1 == ccw
-    cuffs_used: bool         # a pair of cuffs was applied this turn
-    budget: int              # remaining reload recursions
-    listcigs: bool           # the Dealer's stale item list holds p1's Cigarettes
+    turn: int  # 0-based seat index to move
+    direction: int  # +1 == cw, -1 == ccw
+    cuffs_used: bool  # a pair of cuffs was applied this turn
+    budget: int  # remaining reload recursions
+    listcigs: bool  # the Dealer's stale item list holds p1's Cigarettes
     # (seat, item, gap) for each count the game keeps that a steal moved away
     # from the copies the seat holds, sorted; mirrors GameState::tallyGap
     gaps: tuple = ()
@@ -132,6 +149,7 @@ def _fast_replace(cls):
         for name, value in changes.items():
             fields[index[name]] = value
         return tuple.__new__(cls, fields)
+
     return _replace
 
 
@@ -198,7 +216,7 @@ def drop_item(items: tuple[int, ...], it: int, copy: int = 0) -> tuple[int, ...]
     """Remove the copy-th (0-based) occurrence of item `it`."""
     where = [i for i, x in enumerate(items) if x == it]
     k = where[copy]
-    return items[:k] + items[k + 1:]
+    return items[:k] + items[k + 1 :]
 
 
 def add_item(items: tuple[int, ...], it: int) -> tuple[int, ...]:
@@ -211,8 +229,9 @@ def runs(items: tuple[int, ...]) -> list[tuple[int, int, bool]]:
     `named` says the item has more than one run in this hand.  Removing any
     copy in a run leaves the same hand, so one move per run is exact.  Sorted
     by item index, then copy."""
-    starts = [(it, items[:i].count(it)) for i, it in enumerate(items)
-              if i == 0 or items[i - 1] != it]
+    starts = [
+        (it, items[:i].count(it)) for i, it in enumerate(items) if i == 0 or items[i - 1] != it
+    ]
     per_item = Counter(it for it, _ in starts)
     return sorted((it, c, per_item[it] > 1) for it, c in starts)
 
@@ -263,10 +282,11 @@ class Memory(NamedTuple):
     """The Dealer's memory within one turn (lines 65-77).  All of it is
     discarded after the shot, so a turn starts from FRESH unless a written
     position says the Dealer is in the middle of one (`dealer=`)."""
-    knows: bool              # dealerKnowsShell
-    known: str | None        # knownShell: 'L', 'B' or None
-    target: int | None       # dealerTarget as a seat index (DEALER is itself)
-    used_medicine: bool      # usingMedicine
+
+    knows: bool  # dealerKnowsShell
+    known: str | None  # knownShell: 'L', 'B' or None
+    target: int | None  # dealerTarget as a seat index (DEALER is itself)
+    used_medicine: bool  # usingMedicine
 
 
 FRESH = Memory(knows=False, known=None, target=None, used_medicine=False)
@@ -285,8 +305,9 @@ def hidden_from(st: State, seat: int) -> bool:
 def blind_to(st: State, seat: int) -> State:
     """The position as this seat sees it: what it has not seen goes back into
     the unresolved pool, where it is exchangeable again."""
-    slots = tuple((t, seen) if (t is not None and seat in seen) else (None, ())
-                  for t, seen in st.slots)
+    slots = tuple(
+        (t, seen) if (t is not None and seat in seen) else (None, ()) for t, seen in st.slots
+    )
     return st._replace(slots=slots)
 
 
@@ -296,16 +317,18 @@ def foreign_known(st: State, seat: int) -> list[int]:
     These are the shells an opponent has looked at.  This seat cannot read
     them, and pretending they were never read is a different error from
     reading them."""
-    return [i for i, (t, seen) in enumerate(st.slots)
-            if t is not None and seat not in seen and seen]
+    return [
+        i for i, (t, seen) in enumerate(st.slots) if t is not None and seat not in seen and seen
+    ]
 
 
 def seats_in(mask: int) -> tuple[int, ...]:
     return tuple(i for i in range(8) if mask >> i & 1)
 
 
-def knowledge_branches(st: State, seat: int, limit: int | None = KNOWLEDGE_LIMIT,
-                       extra: dict[int, int] | None = None):
+def knowledge_branches(
+    st: State, seat: int, limit: int | None = KNOWLEDGE_LIMIT, extra: dict[int, int] | None = None
+):
     """The position as `seat` sees it, split into the ways the shells another
     seat has looked at could have fallen.
 
@@ -324,11 +347,10 @@ def knowledge_branches(st: State, seat: int, limit: int | None = KNOWLEDGE_LIMIT
     slots = list(blind.slots)
     for j, m in extra.items():
         t, seen = slots[j]
-        if t is not None:      # this seat knows it: the readers are added
+        if t is not None:  # this seat knows it: the readers are added
             slots[j] = (t, tuple(sorted(set(seen) | set(seats_in(m)))))
     blind = blind._replace(slots=tuple(slots))
-    spots = sorted(set(foreign_known(st, seat))
-                   | {j for j in extra if seat not in st.slots[j][1]})
+    spots = sorted(set(foreign_known(st, seat)) | {j for j in extra if seat not in st.slots[j][1]})
     count = len(spots)
     dropped = limit is not None and count > limit
     if dropped:
@@ -462,7 +484,7 @@ def resolve(st: State, idx: int, viewer: int | None = None):
     out = []
     for p, ty in cand:
         s2 = seen if (viewer is None or viewer in seen) else tuple(sorted(seen + (viewer,)))
-        slots = st.slots[:idx] + ((ty, s2),) + st.slots[idx + 1:]
+        slots = st.slots[:idx] + ((ty, s2),) + st.slots[idx + 1 :]
         out.append((p, st._replace(slots=slots), ty))
     return out
 
@@ -506,10 +528,10 @@ def advance(st: State) -> State:
             if changed is None:
                 changed = list(seats)
             changed[i] = s._replace(skipped=False)
-        return st._replace(seats=seats if changed is None else tuple(changed),
-                           turn=i, cuffs_used=False)
-    return st._replace(seats=seats if changed is None else tuple(changed),
-                       cuffs_used=False)
+        return st._replace(
+            seats=seats if changed is None else tuple(changed), turn=i, cuffs_used=False
+        )
+    return st._replace(seats=seats if changed is None else tuple(changed), cuffs_used=False)
 
 
 def skip_cuffed_mover(st: State) -> State:
@@ -534,8 +556,11 @@ def with_seat(st: State, i: int, **kw) -> State:
 
 
 def cuffable(st: State, actor: int) -> list[int]:
-    return [i for i, s in enumerate(st.seats)
-            if i != actor and s.hp > 0 and not s.cuffed and not s.skipped]
+    return [
+        i
+        for i, s in enumerate(st.seats)
+        if i != actor and s.hp > 0 and not s.cuffed and not s.skipped
+    ]
 
 
 def round_over(st: State) -> bool:
@@ -548,10 +573,15 @@ def round_over(st: State) -> bool:
 
 
 class Solver:
-    def __init__(self, seat: int, mode: str = "don", opponent: str = "optimal",
-                 items_per_load: int | None = None,
-                 saw_survives: bool | None = None) -> None:
-        self.seat = seat                 # 0-based nominated seat
+    def __init__(
+        self,
+        seat: int,
+        mode: str = "don",
+        opponent: str = "optimal",
+        items_per_load: int | None = None,
+        saw_survives: bool | None = None,
+    ) -> None:
+        self.seat = seat  # 0-based nominated seat
         self.mode = mode
         self.mp = mode == "mp"
         self.pool = POOLS[mode]
@@ -564,8 +594,11 @@ class Solver:
         if mode == "don":
             self.loads = [((live, blank), 1.0 / len(LOADS_DON)) for live, blank in LOADS_DON]
         else:
-            self.loads = [((live, total - live), (1.0 / 7.0) * (1.0 / (total - 1)))
-                          for total in range(2, 9) for live in range(1, total)]
+            self.loads = [
+                ((live, total - live), (1.0 / 7.0) * (1.0 / (total - 1)))
+                for total in range(2, 9)
+                for live in range(1, total)
+            ]
         self.dealer = opponent == "dealer"
         if self.dealer and (seat != PLAYER or mode not in BRAINS):
             raise ValueError("the Dealer opponent needs seat p1 and mode don or story")
@@ -596,7 +629,7 @@ class Solver:
             return 0.0
         alive = [i for i, s in enumerate(st.seats) if s.hp > 0]
         if len(alive) == 1:
-            return 1.0                    # the survivor is the solved seat
+            return 1.0  # the survivor is the solved seat
         if not st.slots:
             if st.budget <= 0:
                 total = sum(s.hp for s in st.seats)
@@ -697,7 +730,7 @@ class Solver:
                 listcigs=st.listcigs,
                 gaps=st.gaps,
             )
-            if st2.seats[0].hp <= 0:            # seat 1 acts first by default
+            if st2.seats[0].hp <= 0:  # seat 1 acts first by default
                 st2 = advance(st2._replace(turn=0))
             out.append((p, st2))
         return out
@@ -731,7 +764,7 @@ class Solver:
                     continue
                 for it, copy, named in runs(vs.items):
                     if it == ADR:
-                        continue                  # Adrenaline cannot be stolen
+                        continue  # Adrenaline cannot be stolen
                     base = with_seat(spent, v, items=drop_item(vs.items, it, copy))
                     base = note_steal(base, a, it, self.mode)
                     if not self.allowed(base, a, it):
@@ -747,14 +780,15 @@ class Solver:
         restrained, items outside their mode, and (a modelling choice) no
         information item for a seat other than the solved one."""
         if a != self.seat and it in (MG, PHONE):
-            return False                  # opponents never read shells
+            return False  # opponents never read shells
         if it in (MG, BEER, CIG, PHONE, INV, MED):
             return True
         if it == SAW:
             return not st.sawed
         if it == CUFF:
-            return (not self.mp and len(st.seats) == 2 and not st.cuffs_used
-                    and bool(cuffable(st, a)))
+            return (
+                not self.mp and len(st.seats) == 2 and not st.cuffs_used and bool(cuffable(st, a))
+            )
         if it == JAM:
             return self.mp and not st.cuffs_used and bool(cuffable(st, a))
         if it == REM:
@@ -784,20 +818,37 @@ class Solver:
             seats = st.seats
             if eff == "L":
                 seats = list(seats)
-                seats[tgt] = seats[tgt]._replace(
-                    hp=shot_damage(seats[tgt], 2 if st.sawed else 1))
+                seats[tgt] = seats[tgt]._replace(hp=shot_damage(seats[tgt], 2 if st.sawed else 1))
                 seats = tuple(seats)
             # The saw is spent by the shot, except when the Dealer's seat fires
             # a blank into itself and shells remain: it goes again with the
             # barrel still sawed.
-            keep_saw = (self.blank_keeps_saw and len(seats) == 2 and st.turn == DEALER
-                        and tgt == DEALER and eff == "B" and bool(rest))
-            s2 = tuple.__new__(State, (
-                seats, rest,
-                st.live - (1 if ty == "L" else 0), st.blank - (1 if ty == "B" else 0),
-                False, st.sawed and keep_saw, st.turn, st.direction, st.cuffs_used,
-                st.budget, st.listcigs, st.gaps))
-            keep = (tgt == st.turn and eff == "B")
+            keep_saw = (
+                self.blank_keeps_saw
+                and len(seats) == 2
+                and st.turn == DEALER
+                and tgt == DEALER
+                and eff == "B"
+                and bool(rest)
+            )
+            s2 = tuple.__new__(
+                State,
+                (
+                    seats,
+                    rest,
+                    st.live - (1 if ty == "L" else 0),
+                    st.blank - (1 if ty == "B" else 0),
+                    False,
+                    st.sawed and keep_saw,
+                    st.turn,
+                    st.direction,
+                    st.cuffs_used,
+                    st.budget,
+                    st.listcigs,
+                    st.gaps,
+                ),
+            )
+            keep = tgt == st.turn and eff == "B"
             out.append((p, finish(s2, not keep)))
         return out
 
@@ -806,8 +857,7 @@ class Solver:
         if it == MG:
             return [(p, finish(s1, False)) for p, s1, _ in resolve(st, 0, viewer=a)]
         if it == BEER:
-            return [(p, finish(pop_chamber(s1, ty), False))
-                    for p, s1, ty in resolve(st, 0)]
+            return [(p, finish(pop_chamber(s1, ty), False)) for p, s1, ty in resolve(st, 0)]
         if it == CIG:
             me = st.seats[a]
             return [(1.0, finish(with_seat(st, a, hp=healed(me, 1)), False))]
@@ -817,10 +867,9 @@ class Solver:
         if it == SAW:
             return [(1.0, finish(st._replace(sawed=True), False))]
         if it == PHONE:
-            weights = phone_weights(len(st.slots),
-                                    two_seat_dealer_phone(st, a, self.mode))
+            weights = phone_weights(len(st.slots), two_seat_dealer_phone(st, a, self.mode))
             if not weights:
-                return [(1.0, finish(st, False))]   # one shell: nothing to read
+                return [(1.0, finish(st, False))]  # one shell: nothing to read
             out = []
             for k, w in weights.items():
                 for p, s1, _ in resolve(st, k, viewer=a):
@@ -887,12 +936,17 @@ class Solver:
         for p, s1, ty in resolve(st, 0):
             nt = flip(ty)
             seen = s1.slots[0][1]
-            out.append((p, s1._replace(
-                slots=((nt, seen),) + s1.slots[1:],
-                live=s1.live + (1 if nt == "L" else -1),
-                blank=s1.blank + (1 if nt == "B" else -1),
-                inverted=False,
-            )))
+            out.append(
+                (
+                    p,
+                    s1._replace(
+                        slots=((nt, seen),) + s1.slots[1:],
+                        live=s1.live + (1 if nt == "L" else -1),
+                        blank=s1.blank + (1 if nt == "B" else -1),
+                        inverted=False,
+                    ),
+                )
+            )
         return out
 
     def dealer_deduces(self, st: State) -> bool:
@@ -912,12 +966,16 @@ class Solver:
         the last shell (both brains, lines 106-112)."""
         out = [(1.0, st, mem)]
         if self.brain == "endless" and not mem.knows and self.dealer_deduces(st):
-            out = [(p, s1, mem._replace(knows=True, known=ty, target=aim(ty)))
-                   for p, s1, ty in resolve(st, 0, viewer=DEALER)]
+            out = [
+                (p, s1, mem._replace(knows=True, known=ty, target=aim(ty)))
+                for p, s1, ty in resolve(st, 0, viewer=DEALER)
+            ]
         if len(st.slots) == 1:
-            out = [(p * q, s2, m._replace(knows=True, known=ty, target=aim(ty)))
-                   for p, s1, m in out
-                   for q, s2, ty in resolve(s1, 0, viewer=DEALER)]
+            out = [
+                (p * q, s2, m._replace(knows=True, known=ty, target=aim(ty)))
+                for p, s1, m in out
+                for q, s2, ty in resolve(s1, 0, viewer=DEALER)
+            ]
         return out
 
     def dealer_wants(self, st: State, mem: Memory, it: int, has_cigs: bool) -> bool:
@@ -929,8 +987,7 @@ class Solver:
         if it == CIG:
             return me.hp < me.max_hp
         if it == MED:
-            return (me.hp < me.max_hp and not has_cigs and not mem.used_medicine
-                    and me.hp != 1)
+            return me.hp < me.max_hp and not has_cigs and not mem.used_medicine and me.hp != 1
         if it == BEER:
             return mem.known != "L" and size != 1
         if it == CUFF:
@@ -977,11 +1034,13 @@ class Solver:
             if it in DEALER_SKIPS:
                 continue
             if self.dealer_wants(st, mem, it, has_cigs):
-                label = (f"steal {ITEM_NAMES[it]} from p1 and use it" if stolen
-                         else f"use {ITEM_NAMES[it]}")
+                label = (
+                    f"steal {ITEM_NAMES[it]} from p1 and use it"
+                    if stolen
+                    else f"use {ITEM_NAMES[it]}"
+                )
                 base = self.dealer_pay(st, it, stolen)
-                return [(p, label, s, m)
-                        for p, s, m in self.dealer_use(base, mem, it)]
+                return [(p, label, s, m) for p, s, m in self.dealer_use(base, mem, it)]
 
         # Step 4, lines 203-215: with a saw in reach and no blank known, the
         # coin decides between sawing (then shooting p1) and shooting itself.
@@ -991,11 +1050,12 @@ class Solver:
             stolen = SAW not in me.items
             for q, coin in self.dealer_coin(st):
                 if coin == 0:
-                    out += [(q * p, label, s, m) for p, label, s, m
-                            in self.dealer_shoot(st, mem._replace(target=DEALER))]
+                    out += [
+                        (q * p, label, s, m)
+                        for p, label, s, m in self.dealer_shoot(st, mem._replace(target=DEALER))
+                    ]
                 else:
-                    label = ("steal Hand Saw from p1 and use it" if stolen
-                             else "use Hand Saw")
+                    label = "steal Hand Saw from p1 and use it" if stolen else "use Hand Saw"
                     s = self.dealer_pay(st, SAW, stolen)._replace(sawed=True)
                     out.append((q, label, s, mem._replace(target=PLAYER)))
             return out
@@ -1008,8 +1068,10 @@ class Solver:
         pick any later offset, seen or not, and its inverter writes the live
         type into a chamber it has resolved."""
         if it == MG:
-            return [(p, s1, mem._replace(knows=True, known=ty, target=aim(ty)))
-                    for p, s1, ty in resolve(st, 0, viewer=DEALER)]
+            return [
+                (p, s1, mem._replace(knows=True, known=ty, target=aim(ty)))
+                for p, s1, ty in resolve(st, 0, viewer=DEALER)
+            ]
         if it == CIG:
             return [(1.0, with_seat(st, DEALER, hp=healed(st.seats[DEALER], 1)), mem)]
         if it == MED:
@@ -1028,15 +1090,20 @@ class Solver:
             return [(1.0, st._replace(sawed=True), mem)]
         if it == PHONE:
             size = len(st.slots)
-            return [(p / (size - 1), s1, mem)
-                    for k in range(1, size)
-                    for p, s1, _ in resolve(st, k, viewer=DEALER)]
+            return [
+                (p / (size - 1), s1, mem)
+                for k in range(1, size)
+                for p, s1, _ in resolve(st, k, viewer=DEALER)
+            ]
         if it == INV:
             out = []
             for p, s1, ty in resolve(st, 0, viewer=DEALER):
                 if ty == "B":
-                    s1 = s1._replace(slots=(("L", s1.slots[0][1]),) + s1.slots[1:],
-                                     live=s1.live + 1, blank=s1.blank - 1)
+                    s1 = s1._replace(
+                        slots=(("L", s1.slots[0][1]),) + s1.slots[1:],
+                        live=s1.live + 1,
+                        blank=s1.blank - 1,
+                    )
                 out.append((p, s1, mem._replace(known="L", target=PLAYER)))
             return out
         raise ValueError(f"the Dealer does not use item {it}")
@@ -1061,12 +1128,11 @@ class Solver:
         of each of its moves.  `mem` is the Dealer's memory when the Dealer is
         to move in the middle of its turn."""
         acts: list[tuple[str, float]] = []
-        if self.dealer and st.turn == DEALER and st.slots and not round_over(st) \
-                and mem != FRESH:
+        if self.dealer and st.turn == DEALER and st.slots and not round_over(st) and mem != FRESH:
             return self.dealer_value(st, mem), acts, self.nodes
         v = self.value(st)
         if self.dealer and st.turn == DEALER:
-            return v, acts, self.nodes    # the Dealer plays by its script
+            return v, acts, self.nodes  # the Dealer plays by its script
         if st.seats[self.seat].hp > 0 and st.slots and not round_over(st):
             acts = sorted(self.node_values(st).items(), key=lambda kv: (-kv[1], kv[0]))
         return v, acts, self.nodes
@@ -1083,8 +1149,12 @@ KNOWN_RE = re.compile(r"^known=p(\d+):(.+)$")
 SHELL_RE = re.compile(r"^(\d+)([lb])$")
 PHONED_RE = re.compile(r"^phoned=p(\d+)@(\d+(?:,\d+)*)$")
 
-DEALER_CORES = {"seen": "seen", "believes:b": "believes:B",
-                "aim:self": "aim:self", "aim:p1": "aim:p1"}
+DEALER_CORES = {
+    "seen": "seen",
+    "believes:b": "believes:B",
+    "aim:self": "aim:self",
+    "aim:p1": "aim:p1",
+}
 
 MSG_TOO_MANY_ITEMS = "a seat holds at most 8 items"
 MSG_BAD_PHONED = "phoned must look like phoned=p2@5 or phoned=p2@5,4"
@@ -1093,10 +1163,13 @@ MSG_READ_SIZE = "a phone read names a tube of 2 to 8 shells"
 MSG_READ_TOO_SMALL = "a phone read names a tube at least as large as the one in the position"
 MSG_TOO_MANY_READS = "a seat makes at most 8 phone reads in one load"
 MSG_TWO_SEATS_ONLY = "listcigs and dealer need exactly two seats"
-MSG_BAD_DEALER = ("dealer must be seen, believes:B, aim:self or aim:p1, optionally followed "
-      "by med, as in dealer=seen,med")
-MSG_BELIEVES_LIVE = ("dealer=believes:L cannot happen: the dealer never drinks a Beer on a shell "
-      "it saw was live")
+MSG_BAD_DEALER = (
+    "dealer must be seen, believes:B, aim:self or aim:p1, optionally followed "
+    "by med, as in dealer=seen,med"
+)
+MSG_BELIEVES_LIVE = (
+    "dealer=believes:L cannot happen: the dealer never drinks a Beer on a shell it saw was live"
+)
 MSG_DEALER_CLASH = "dealer names at most one of seen, believes:B, aim:self and aim:p1"
 MSG_DEALER_TWICE = "dealer is given twice"
 MSG_DEALER_NOT_TO_MOVE = "dealer needs p2 to move"
@@ -1105,20 +1178,29 @@ MSG_SEEN_NOT_KNOWN = "dealer=seen needs known=p2:0L or known=p2:0B"
 MSG_AIM_P1_UNSAWED = "dealer=aim:p1 needs the barrel sawed"
 MSG_FLIPPED_UNSEEN = "flipped is for a chamber a seat has seen, named by a known= token"
 MSG_WHOLE_POSITION_ONLY = "phoned and dealer are read only where a whole position is expected"
-MSG_SAW_MEMORY_CLASH = ("the dealer saws only when it aims at p1, so a sawed barrel cannot go with "
-       "this dealer memory")
+MSG_SAW_MEMORY_CLASH = (
+    "the dealer saws only when it aims at p1, so a sawed barrel cannot go with this dealer memory"
+)
 MSG_EMPTY_TUBE = "dealer needs shells left in the tube"
 MSG_DEALER_NEEDS_DEALER = "dealer describes the scripted dealer; use --opponent dealer"
 MSG_BELIEVES_STORY_ONLY = "dealer=believes:B happens only in story mode"
 MSG_AIM_SELF_DON_ONLY = "dealer=aim:self happens only in double or nothing"
-MSG_PHONED_ADVISED_SEAT = ("phoned names p{0}, the seat being advised, which saw where its own phone "
-       "looked; give known=p{0} instead")
-MSG_DEALER_READ_TOO_SMALL = ("phoned=p2@{0} cannot happen: the dealer uses a burner phone only with "
-       "more than two shells in the tube")
-MSG_CUFFED_AND_SKIPPED = ("p{0} is both cuffed and skipped: a seat loses its cuffs when it loses a "
-       "turn, and cannot be cuffed again before its next turn")
-MSG_MOVER_SKIPPED = ("turn=p{0} cannot go with skipped=p{0}: a seat that lost a turn is freed when "
-       "its next turn starts")
+MSG_PHONED_ADVISED_SEAT = (
+    "phoned names p{0}, the seat being advised, which saw where its own phone "
+    "looked; give known=p{0} instead"
+)
+MSG_DEALER_READ_TOO_SMALL = (
+    "phoned=p2@{0} cannot happen: the dealer uses a burner phone only with "
+    "more than two shells in the tube"
+)
+MSG_CUFFED_AND_SKIPPED = (
+    "p{0} is both cuffed and skipped: a seat loses its cuffs when it loses a "
+    "turn, and cannot be cuffed again before its next turn"
+)
+MSG_MOVER_SKIPPED = (
+    "turn=p{0} cannot go with skipped=p{0}: a seat that lost a turn is freed when "
+    "its next turn starts"
+)
 
 
 class Refused(Exception):
@@ -1127,8 +1209,8 @@ class Refused(Exception):
 
 class Position(NamedTuple):
     state: State
-    reads: tuple[tuple[int, int], ...]          # (0-based seat, size at use)
-    dealer: tuple[str | None, bool] | None      # (core, med) from dealer=
+    reads: tuple[tuple[int, int], ...]  # (0-based seat, size at use)
+    dealer: tuple[str | None, bool] | None  # (core, med) from dealer=
 
 
 def parse_items(blob: str | None) -> list[int]:
@@ -1333,23 +1415,41 @@ def parse_position(text: str, budget: int) -> Position:
             raise ValueError(MSG_SEEN_NOT_KNOWN)
         if core == "aim:p1" and not sawed:
             raise ValueError(MSG_AIM_P1_UNSAWED)
-        if sawed and (core in ("believes:B", "aim:self")
-                      or (core == "seen" and slots[0][0] == ("L" if inverted else "B"))):
+        if sawed and (
+            core in ("believes:B", "aim:self")
+            or (core == "seen" and slots[0][0] == ("L" if inverted else "B"))
+        ):
             raise ValueError(MSG_SAW_MEMORY_CLASH)
 
     seats = []
     for i in range(1, n + 1):
         if mx[i] < hp[i] or mx[i] < 1:
             raise ValueError(f"p{i} has a bad charge count")
-        seats.append(Seat(hp=hp[i], max_hp=mx[i], items=tuple(items.get(i, [])),
-                          cuffed=(i in cuffs), skipped=(i in skips)))
+        seats.append(
+            Seat(
+                hp=hp[i],
+                max_hp=mx[i],
+                items=tuple(items.get(i, [])),
+                cuffed=(i in cuffs),
+                skipped=(i in skips),
+            )
+        )
     st = State(
-        seats=tuple(seats), slots=tuple(slots), live=live, blank=blank,
-        inverted=inverted, sawed=sawed, turn=turn - 1, direction=direction,
-        cuffs_used=restraint, budget=budget, listcigs=listcigs,
+        seats=tuple(seats),
+        slots=tuple(slots),
+        live=live,
+        blank=blank,
+        inverted=inverted,
+        sawed=sawed,
+        turn=turn - 1,
+        direction=direction,
+        cuffs_used=restraint,
+        budget=budget,
+        listcigs=listcigs,
     )
-    flat = tuple((who - 1, size) for who in sorted(reads)
-                 for size in sorted(reads[who], reverse=True))
+    flat = tuple(
+        (who - 1, size) for who in sorted(reads) for size in sorted(reads[who], reverse=True)
+    )
     return Position(st, flat, dealer)
 
 
@@ -1385,8 +1485,7 @@ def print_state(st: State) -> str:
     if skipped:
         out.append("skipped=" + ",".join(skipped))
     for i in range(len(st.seats)):
-        facts = [f"{j}{t}" for j, (t, seen) in enumerate(st.slots)
-                 if t is not None and i in seen]
+        facts = [f"{j}{t}" for j, (t, seen) in enumerate(st.slots) if t is not None and i in seen]
         if facts:
             out.append(f"known=p{i + 1}:" + ",".join(facts))
     if st.listcigs:
@@ -1463,8 +1562,7 @@ def root_starts(pos: Position, seat: int, mode: str = "don", opponent: str = "op
         # live (lines 181 and 203-215), so the saw shows every seat a live
         # chamber.  A flipped slot holds the type from before the flip.
         every = tuple(range(len(state.seats)))
-        state = state._replace(
-            slots=(("B" if state.inverted else "L", every),) + state.slots[1:])
+        state = state._replace(slots=(("B" if state.inverted else "L", every),) + state.slots[1:])
     starts = []
     most, dropped = 0, False
     for w, extra in expand_reads(state, pos.reads, mode):
@@ -1481,8 +1579,14 @@ def root_starts(pos: Position, seat: int, mode: str = "don", opponent: str = "op
     return starts, most, dropped
 
 
-def solve_position(pos: Position, seat: int, mode: str = "don", opponent: str = "optimal",
-                   items_per_load: int | None = None, saw_survives: bool | None = None):
+def solve_position(
+    pos: Position,
+    seat: int,
+    mode: str = "don",
+    opponent: str = "optimal",
+    items_per_load: int | None = None,
+    saw_survives: bool | None = None,
+):
     """Solve `pos` for the 0-based `seat`, averaging over what the seat cannot
     see: the shells only another seat has looked at, and where another seat's
     phone looked.
@@ -1522,11 +1626,18 @@ def solve_position(pos: Position, seat: int, mode: str = "don", opponent: str = 
     return value, order, solver.nodes, dropped
 
 
-def run(pos: str, seat: int = 1, reloads: int = 2, mode: str = "don",
-        opponent: str = "optimal", items_per_load: int | None = None,
-        saw_survives: bool | None = None):
-    value, order, _, _ = solve_position(parse_position(pos, reloads), seat - 1, mode,
-                                        opponent, items_per_load, saw_survives)
+def run(
+    pos: str,
+    seat: int = 1,
+    reloads: int = 2,
+    mode: str = "don",
+    opponent: str = "optimal",
+    items_per_load: int | None = None,
+    saw_survives: bool | None = None,
+):
+    value, order, _, _ = solve_position(
+        parse_position(pos, reloads), seat - 1, mode, opponent, items_per_load, saw_survives
+    )
     return value, dict(order), order
 
 
@@ -1593,11 +1704,11 @@ def selftest() -> int:
     after = sv.use(stripped, 0, INV, None)[0][1]
     check("inverter: chamber live after", chamber_live_prob(after), 0.75)
     v, d, acts = run("p1=1/2[inv] p2=1/2 tube=1L3B turn=p1", reloads=1)
-    check_true("inverter: strictly beats shooting",
-               d["use Inverter"] > d["shoot p2"] + 1e-12
-               and d["use Inverter"] > d["shoot self"] + 1e-12,
-               f"inv={d['use Inverter']:.6f} > p2={d['shoot p2']:.6f}, "
-               f"self={d['shoot self']:.6f}")
+    check_true(
+        "inverter: strictly beats shooting",
+        d["use Inverter"] > d["shoot p2"] + 1e-12 and d["use Inverter"] > d["shoot self"] + 1e-12,
+        f"inv={d['use Inverter']:.6f} > p2={d['shoot p2']:.6f}, self={d['shoot self']:.6f}",
+    )
     check_true("inverter: ranked first", acts[0][0] == "use Inverter", f"top={acts[0][0]!r}")
 
     # 5. p1=1/1 p2=1/1 tube=1L2B turn=p1.
@@ -1644,8 +1755,7 @@ def selftest() -> int:
     dealer_selftest(check, check_true)
 
     print("\n".join(log))
-    print(f"{'ALL PASS' if fails == 0 else str(fails) + ' FAILURE(S)'}"
-          f" ({len(log)} checks)")
+    print(f"{'ALL PASS' if fails == 0 else str(fails) + ' FAILURE(S)'} ({len(log)} checks)")
     return 1 if fails else 0
 
 
@@ -1675,14 +1785,17 @@ def rules_selftest(check, check_true) -> None:
 
     # A Beer on the last shell reloads with the barrel still sawed.  Three
     # of the seven loads have p2 to fire into a sawed barrel at 2 charges.
-    v, d, _ = run("p1=1/1[beer] p2=2/2 tube=0L1B turn=p1 sawed", reloads=1,
-                  items_per_load=0)
+    v, d, _ = run("p1=1/1[beer] p2=2/2 tube=0L1B turn=p1 sawed", reloads=1, items_per_load=0)
     check("sawed reload: value", v, 501.0 / 980.0)
     check("sawed reload: use Beer", d["use Beer"], 501.0 / 980.0)
     check("sawed reload: shoot self", d["shoot self"], 439.0 / 1470.0)
     check("sawed reload: shoot p2", d["shoot p2"], 439.0 / 1470.0)
-    v, d, _ = run("p1=1/1[beer] p2=2/2 tube=0L1B turn=p1 sawed", reloads=1,
-                  items_per_load=0, saw_survives=False)
+    v, d, _ = run(
+        "p1=1/1[beer] p2=2/2 tube=0L1B turn=p1 sawed",
+        reloads=1,
+        items_per_load=0,
+        saw_survives=False,
+    )
     check("saw cleared at reload: value", v, 439.0 / 1470.0)
     check("saw cleared at reload: use Beer", d["use Beer"], 123.0 / 490.0)
 
@@ -1692,36 +1805,56 @@ def rules_selftest(check, check_true) -> None:
     check("seven loads: shoot self", d["shoot self"], 367.0 / 588.0)
     check("seven loads: shoot p2", d["shoot p2"], 367.0 / 588.0)
     solver = Solver(0, "don")
-    check_true("seven loads: compositions",
-               [lb for lb, _ in solver.loads] == list(LOADS_DON)
-               and all(abs(p - 1.0 / 7.0) < 1e-15 for _, p in solver.loads),
-               f"{[lb for lb, _ in solver.loads]}")
+    check_true(
+        "seven loads: compositions",
+        [lb for lb, _ in solver.loads] == list(LOADS_DON)
+        and all(abs(p - 1.0 / 7.0) < 1e-15 for _, p in solver.loads),
+        f"{[lb for lb, _ in solver.loads]}",
+    )
     # Four items each, in pool order from the seat index, appended.
     dealt = solver.reload_branches(parse_state("p1=2/2 p2=2/2 tube=0L0B turn=p1", 1))
-    check_true("four items dealt in order",
-               all(print_state(s).startswith("p1=2/2[mg,beer,cig,cuff] "
-                                             "p2=2/2[beer,cig,cuff,saw] ")
-                   for _, s in dealt), print_state(dealt[0][1]))
+    check_true(
+        "four items dealt in order",
+        all(
+            print_state(s).startswith("p1=2/2[mg,beer,cig,cuff] p2=2/2[beer,cig,cuff,saw] ")
+            for _, s in dealt
+        ),
+        print_state(dealt[0][1]),
+    )
 
     # p1's phone on three shells: offset 1 (1/2) is already known blank;
     # offset 2 (1/2) is drawn from 1L1B.
     got = outcomes("p1=2/2[phone] p2=2/2 tube=1L2B turn=p1 known=p1:1B", "use Burner Phone")
-    want = {"p1=2/2 p2=2/2 tube=1L2B turn=p1 known=p1:1B": 0.5,
-            "p1=2/2 p2=2/2 tube=1L2B turn=p1 known=p1:1B,2L": 0.25,
-            "p1=2/2 p2=2/2 tube=1L2B turn=p1 known=p1:1B,2B": 0.25}
+    want = {
+        "p1=2/2 p2=2/2 tube=1L2B turn=p1 known=p1:1B": 0.5,
+        "p1=2/2 p2=2/2 tube=1L2B turn=p1 known=p1:1B,2L": 0.25,
+        "p1=2/2 p2=2/2 tube=1L2B turn=p1 known=p1:1B,2B": 0.25,
+    }
     check_true("player phone: offsets", same_outcomes(got, want), f"{got}")
     # p1 at eight shells: offset 7 reads as 6, so 6 carries 2/7 and 7 nothing.
     got = outcomes("p1=2/2[phone] p2=2/2 tube=4L4B turn=p1", "use Burner Phone")
-    ok = all(abs(got[f"p1=2/2 p2=2/2 tube=4L4B turn=p1 known=p1:{k}{t}"]
-                 - (1.0 / 7.0 if k == 6 else 1.0 / 14.0)) < 1e-12
-             for k in range(1, 7) for t in "LB") and len(got) == 12
+    ok = (
+        all(
+            abs(
+                got[f"p1=2/2 p2=2/2 tube=4L4B turn=p1 known=p1:{k}{t}"]
+                - (1.0 / 7.0 if k == 6 else 1.0 / 14.0)
+            )
+            < 1e-12
+            for k in range(1, 7)
+            for t in "LB"
+        )
+        and len(got) == 12
+    )
     check_true("player phone: offset 7 folds into 6", ok, f"{len(got)} outcomes")
     got = outcomes("p1=2/2 p2=2/2[phone] tube=4L4B turn=p2", "use Burner Phone")
     ok = all(abs(p - 1.0 / 14.0) < 1e-12 for p in got.values()) and len(got) == 14
     check_true("dealer-seat phone: uniform to 7", ok, f"{len(got)} outcomes")
     got = outcomes("p1=2/2[phone] p2=2/2 tube=1L0B turn=p1", "use Burner Phone")
-    check_true("phone on one shell: spent, nothing read",
-               same_outcomes(got, {"p1=2/2 p2=2/2 tube=1L0B turn=p1": 1.0}), f"{got}")
+    check_true(
+        "phone on one shell: spent, nothing read",
+        same_outcomes(got, {"p1=2/2 p2=2/2 tube=1L0B turn=p1": 1.0}),
+        f"{got}",
+    )
 
     # Stage three: a hit at or above the floor leaves at least one charge.
     # Either shot: live leaves the hit seat at 1, then the boundary values the
@@ -1733,37 +1866,68 @@ def rules_selftest(check, check_true) -> None:
         check("stage three clamp: shoot p1", d["shoot p1"], 0.5)
         check("stage three clamp: shoot self", d["shoot self"], 0.5)
         got = outcomes("p1=2/5[med] p2=2/5 tube=1L1B turn=p1", "use Expired Medicine", "story")
-        check_true("stage three: failed dose is plain",
-                   same_outcomes(got, {"p1=4/5 p2=2/5 tube=1L1B turn=p1": 0.5,
-                                       "p1=1/5 p2=2/5 tube=1L1B turn=p1": 0.5}), f"{got}")
+        check_true(
+            "stage three: failed dose is plain",
+            same_outcomes(
+                got,
+                {"p1=4/5 p2=2/5 tube=1L1B turn=p1": 0.5, "p1=1/5 p2=2/5 tube=1L1B turn=p1": 0.5},
+            ),
+            f"{got}",
+        )
 
     # The full legal set, in move order, and the wasted uses.
     st = parse_state("p1=2/2[beer,adr,mg] p2=2/2[beer,mg] tube=1L1B turn=p1")
     texts = [t for t, _ in Solver(0).gen_moves(st)]
-    check_true("legal set in order", texts == [
-        "shoot self", "shoot p2", "use Magnifying Glass", "use Beer", "use Adrenaline",
-        "steal Magnifying Glass from p2 and use it", "steal Beer from p2 and use it"],
-        f"{texts}")
+    check_true(
+        "legal set in order",
+        texts
+        == [
+            "shoot self",
+            "shoot p2",
+            "use Magnifying Glass",
+            "use Beer",
+            "use Adrenaline",
+            "steal Magnifying Glass from p2 and use it",
+            "steal Beer from p2 and use it",
+        ],
+        f"{texts}",
+    )
     got = outcomes("p1=2/2[cig] p2=2/2 tube=1L1B turn=p1", "use Cigarettes")
-    check_true("cigarettes at full charge: wasted",
-               same_outcomes(got, {"p1=2/2 p2=2/2 tube=1L1B turn=p1": 1.0}), f"{got}")
+    check_true(
+        "cigarettes at full charge: wasted",
+        same_outcomes(got, {"p1=2/2 p2=2/2 tube=1L1B turn=p1": 1.0}),
+        f"{got}",
+    )
     got = outcomes("p1=2/2[mg] p2=2/2 tube=1L1B turn=p1 known=p1:0L", "use Magnifying Glass")
-    check_true("glass on a known chamber: wasted",
-               same_outcomes(got, {"p1=2/2 p2=2/2 tube=1L1B turn=p1 known=p1:0L": 1.0}),
-               f"{got}")
+    check_true(
+        "glass on a known chamber: wasted",
+        same_outcomes(got, {"p1=2/2 p2=2/2 tube=1L1B turn=p1 known=p1:0L": 1.0}),
+        f"{got}",
+    )
     got = outcomes("p1=2/2[adr] p2=2/2[cig] tube=1L1B turn=p1", "use Adrenaline")
-    check_true("bare Adrenaline: spent",
-               same_outcomes(got, {"p1=2/2 p2=2/2[cig] tube=1L1B turn=p1": 1.0}), f"{got}")
+    check_true(
+        "bare Adrenaline: spent",
+        same_outcomes(got, {"p1=2/2 p2=2/2[cig] tube=1L1B turn=p1": 1.0}),
+        f"{got}",
+    )
     for name, pos, gone in (
         ("Adrenaline from Adrenaline", "p1=2/2[adr] p2=2/2[adr] tube=1L1B turn=p1", "steal"),
-        ("saw on a sawed barrel", "p1=2/2[saw] p2=2/2 tube=1L1B turn=p1 sawed",
-         "use Hand Saw"),
-        ("cuffs on a cuffed seat", "p1=2/2[cuff] p2=2/2 tube=1L1B turn=p1 cuffed=p2",
-         "use Handcuffs"),
-        ("cuffs on a skipped seat", "p1=2/2[cuff] p2=2/2 tube=1L1B turn=p1 skipped=p2",
-         "use Handcuffs"),
-        ("second cuffs in a turn", "p1=2/2[cuff] p2=2/2 tube=1L1B turn=p1 restraintused",
-         "use Handcuffs"),
+        ("saw on a sawed barrel", "p1=2/2[saw] p2=2/2 tube=1L1B turn=p1 sawed", "use Hand Saw"),
+        (
+            "cuffs on a cuffed seat",
+            "p1=2/2[cuff] p2=2/2 tube=1L1B turn=p1 cuffed=p2",
+            "use Handcuffs",
+        ),
+        (
+            "cuffs on a skipped seat",
+            "p1=2/2[cuff] p2=2/2 tube=1L1B turn=p1 skipped=p2",
+            "use Handcuffs",
+        ),
+        (
+            "second cuffs in a turn",
+            "p1=2/2[cuff] p2=2/2 tube=1L1B turn=p1 restraintused",
+            "use Handcuffs",
+        ),
     ):
         texts = [t for t, _ in Solver(0).gen_moves(parse_state(pos))]
         check_true(f"refused: {name}", not any(t.startswith(gone) for t in texts), f"{texts}")
@@ -1771,21 +1935,32 @@ def rules_selftest(check, check_true) -> None:
     # Ordered hands: one move per run, named when an item has two runs.
     st = parse_state("p1=2/2[beer,mg,beer] p2=2/2 tube=1L1B turn=p1")
     texts = [t for t, _ in Solver(0).gen_moves(st)]
-    check_true("named copies", texts == ["shoot self", "shoot p2", "use Magnifying Glass",
-                                         "use Beer #1", "use Beer #2"], f"{texts}")
+    check_true(
+        "named copies",
+        texts == ["shoot self", "shoot p2", "use Magnifying Glass", "use Beer #1", "use Beer #2"],
+        f"{texts}",
+    )
     sv = Solver(0)
-    left = {print_state(s).split()[0] for t, dist in sv.gen_moves(st)
-            if t == "use Beer #2" for _, s in dist}
+    left = {
+        print_state(s).split()[0]
+        for t, dist in sv.gen_moves(st)
+        if t == "use Beer #2"
+        for _, s in dist
+    }
     check_true("named copy removed", left == {"p1=2/2[beer,mg]"}, f"{left}")
-    texts = [t for t, _ in Solver(0).gen_moves(parse_state(
-        "p1=2/2[beer,beer,mg] p2=2/2 tube=1L1B turn=p1"))]
-    check_true("one run, one move", "use Beer" in texts and "use Beer #1" not in texts,
-               f"{texts}")
+    texts = [
+        t
+        for t, _ in Solver(0).gen_moves(
+            parse_state("p1=2/2[beer,beer,mg] p2=2/2 tube=1L1B turn=p1")
+        )
+    ]
+    check_true("one run, one move", "use Beer" in texts and "use Beer #1" not in texts, f"{texts}")
     # Under the minimising model the order is forgotten.
     a, _, ra = run("p1=2/4[saw,mg] p2=4/4[beer,cuff] tube=2L3B turn=p1", reloads=0)
     b, _, rb = run("p1=2/4[mg,saw] p2=4/4[cuff,beer] tube=2L3B turn=p1", reloads=0)
-    check_true("hand order ignored by the optimal model", abs(a - b) < 1e-15 and ra == rb,
-               f"{a} {b}")
+    check_true(
+        "hand order ignored by the optimal model", abs(a - b) < 1e-15 and ra == rb, f"{a} {b}"
+    )
 
     # Unseen phone reads.
     def masks(pos: str, seat: int):
@@ -1794,27 +1969,54 @@ def rules_selftest(check, check_true) -> None:
 
     def same_masks(got, want) -> bool:
         return [m for m, _ in got] == [m for m, _ in want] and all(
-            abs(a - b) < 1e-12 for (_, a), (_, b) in zip(got, want))
+            abs(a - b) < 1e-12 for (_, a), (_, b) in zip(got, want)
+        )
 
     got = masks("p1=2/2 p2=2/2 tube=1L2B turn=p1 phoned=p2@5", 1)
-    check_true("phone read, two shells gone", same_masks(
-        got, [(0, 0.25), (1, 0.25), (2, 0.25), (4, 0.25)]), f"{got}")
+    check_true(
+        "phone read, two shells gone",
+        same_masks(got, [(0, 0.25), (1, 0.25), (2, 0.25), (4, 0.25)]),
+        f"{got}",
+    )
     got = masks("p1=2/2 p2=2/2 tube=2L2B turn=p1 phoned=p2@5,4", 1)
     t12, t6 = 1.0 / 12.0, 1.0 / 6.0
-    check_true("phone reads, two of them", same_masks(
-        got, [(2, t12), (3, t12), (4, t12), (5, t12), (6, t6), (8, t12), (9, t12),
-              (10, t6), (12, t6)]), f"{got}")
+    check_true(
+        "phone reads, two of them",
+        same_masks(
+            got,
+            [
+                (2, t12),
+                (3, t12),
+                (4, t12),
+                (5, t12),
+                (6, t6),
+                (8, t12),
+                (9, t12),
+                (10, t6),
+                (12, t6),
+            ],
+        ),
+        f"{got}",
+    )
     got = masks("p1=2/2 p2=2/2 tube=4L4B turn=p2 phoned=p1@8", 0)
     s7 = 1.0 / 7.0
-    check_true("player phone read folds 7 into 6", same_masks(
-        got, [(2, s7), (4, s7), (8, s7), (16, s7), (32, s7), (64, 2 * s7)]), f"{got}")
+    check_true(
+        "player phone read folds 7 into 6",
+        same_masks(got, [(2, s7), (4, s7), (8, s7), (16, s7), (32, s7), (64, 2 * s7)]),
+        f"{got}",
+    )
     # The read averages the known-shell positions it could have been.
     v, d, _ = run("p1=2/2[beer] p2=2/2 tube=2L3B turn=p1 phoned=p2@5", reloads=0)
-    parts = [run(f"p1=2/2[beer] p2=2/2 tube=2L3B turn=p1 known=p2:{k}B", reloads=0)[1]
-             for k in range(1, 5)]
-    check_true("phone read is the mean of its offsets",
-               all(abs(d[t] - sum(p[t] for p in parts) / 4) < 1e-12 for t in d)
-               and set(d) == set(parts[0]), f"{d}")
+    parts = [
+        run(f"p1=2/2[beer] p2=2/2 tube=2L3B turn=p1 known=p2:{k}B", reloads=0)[1]
+        for k in range(1, 5)
+    ]
+    check_true(
+        "phone read is the mean of its offsets",
+        all(abs(d[t] - sum(p[t] for p in parts) / 4) < 1e-12 for t in d)
+        and set(d) == set(parts[0]),
+        f"{d}",
+    )
 
     # p2 shoots itself: live (1/2) leaves p2 0, p1 wins; blank (1/2) keeps
     # the turn and the saw, and the live shell then takes p1 -> 0.  So 1/2.
@@ -1827,18 +2029,29 @@ def rules_selftest(check, check_true) -> None:
     # A blank p2 fires into itself keeps the saw in a two-seat game, not in
     # a multiplayer one.
     got = outcomes("p1=2/2 p2=2/2 tube=1L1B turn=p2 sawed known=p2:0B", "shoot self")
-    check_true("blank into the dealer seat keeps the saw",
-               same_outcomes(got, {"p1=2/2 p2=2/2 tube=1L0B turn=p2 sawed": 1.0}), f"{got}")
-    got = outcomes("p1=2/2 p2=2/2 p3=2/2 tube=1L1B turn=p2 sawed known=p2:0B",
-                   "shoot self", "mp")
-    check_true("multiplayer blank into itself clears the saw",
-               same_outcomes(got, {"p1=2/2 p2=2/2 p3=2/2 tube=1L0B turn=p2": 1.0}), f"{got}")
+    check_true(
+        "blank into the dealer seat keeps the saw",
+        same_outcomes(got, {"p1=2/2 p2=2/2 tube=1L0B turn=p2 sawed": 1.0}),
+        f"{got}",
+    )
+    got = outcomes("p1=2/2 p2=2/2 p3=2/2 tube=1L1B turn=p2 sawed known=p2:0B", "shoot self", "mp")
+    check_true(
+        "multiplayer blank into itself clears the saw",
+        same_outcomes(got, {"p1=2/2 p2=2/2 p3=2/2 tube=1L0B turn=p2": 1.0}),
+        f"{got}",
+    )
     got = outcomes("p1=2/2 p2=2/2 tube=1L1B turn=p1 sawed known=p1:0B", "shoot self")
-    check_true("p1 blank into itself clears the saw",
-               same_outcomes(got, {"p1=2/2 p2=2/2 tube=1L0B turn=p1": 1.0}), f"{got}")
+    check_true(
+        "p1 blank into itself clears the saw",
+        same_outcomes(got, {"p1=2/2 p2=2/2 tube=1L0B turn=p1": 1.0}),
+        f"{got}",
+    )
     got = outcomes("p1=2/2 p2=2/2 tube=0L1B turn=p2 sawed", "shoot self")
-    check_true("dealer seat blank on the last shell clears the saw",
-               same_outcomes(got, {"p1=2/2 p2=2/2 tube=0L0B turn=p2": 1.0}), f"{got}")
+    check_true(
+        "dealer seat blank on the last shell clears the saw",
+        same_outcomes(got, {"p1=2/2 p2=2/2 tube=0L0B turn=p2": 1.0}),
+        f"{got}",
+    )
 
     # The Inverter flips the chamber and shows nobody its type
     # (ItemInteraction.gd 165-171), even when another seat has seen it.
@@ -1871,21 +2084,29 @@ def rules_selftest(check, check_true) -> None:
         once = sv.use(with_seat(st, 0, items=(INV,)), 0, INV, None)[0][1]
         view = blind_to(once, 0)
         check(f"inverter on p2's {ty}: p1's chamber", chamber_live_prob(view), 2.0 / 3.0)
-        check(f"inverter on p2's {ty}: p1's offset 1",
-              sum(p for p, _, t in resolve(view, 1) if t == "L"), 1.0 / 3.0)
-        check(f"inverter on p2's {ty}: p2's chamber", chamber_live_prob(blind_to(once, 1)),
-              1.0 if ty == "B" else 0.0)
+        check(
+            f"inverter on p2's {ty}: p1's offset 1",
+            sum(p for p, _, t in resolve(view, 1) if t == "L"),
+            1.0 / 3.0,
+        )
+        check(
+            f"inverter on p2's {ty}: p2's chamber",
+            chamber_live_prob(blind_to(once, 1)),
+            1.0 if ty == "B" else 0.0,
+        )
         twice = sv.use(with_seat(once, 0, items=()), 0, INV, None)[0][1]
-        check_true(f"inverter on p2's {ty}: second flip", twice == with_seat(st, 0, items=()),
-                   print_state(twice))
+        check_true(
+            f"inverter on p2's {ty}: second flip",
+            twice == with_seat(st, 0, items=()),
+            print_state(twice),
+        )
     # p1=1/2[inv] p2=1/2[inv,saw] tube=0L2B turn=p1 sawed phoned=p2@7,5.
     # p1 knows both shells are blank, whatever p2's phone named.  use
     # Inverter: the chamber fires live and p1 fires it at p2 -> 1.  shoot
     # self: a blank, p1 keeps the gun, inverts the last blank and fires it at
     # p2 -> 1.  shoot p2: a blank, and p2 inverts the last one and fires it at
     # p1 -> 0.
-    v, d, _ = run("p1=1/2[inv] p2=1/2[inv,saw] tube=0L2B turn=p1 sawed phoned=p2@7,5",
-                  reloads=0)
+    v, d, _ = run("p1=1/2[inv] p2=1/2[inv,saw] tube=0L2B turn=p1 sawed phoned=p2@7,5", reloads=0)
     check("inverter on a read blank: value", v, 1.0)
     check("inverter on a read blank: use Inverter", d["use Inverter"], 1.0)
     check("inverter on a read blank: shoot self", d["shoot self"], 1.0)
@@ -1895,8 +2116,12 @@ def rules_selftest(check, check_true) -> None:
     sv = Solver(0, "don", "dealer")
     st = parse_state("p1=2/3[cig,beer,adr] p2=2/3[mg] tube=2L2B turn=p1 listcigs")
     ok = all(s.listcigs for _, dist in sv.gen_moves(st) for _, s in dist)
-    ok = ok and all(s.listcigs for _, s in sv.reload_branches(
-        parse_state("p1=2/3[cig] p2=2/3 tube=0L0B turn=p1 listcigs", 1)))
+    ok = ok and all(
+        s.listcigs
+        for _, s in sv.reload_branches(
+            parse_state("p1=2/3[cig] p2=2/3 tube=0L0B turn=p1 listcigs", 1)
+        )
+    )
     check_true("p1 moves and reloads keep listcigs", ok, "every outcome")
     # The minimising model forgets the bit.
     a = run("p1=2/3[cig] p2=2/3[med] tube=2L2B turn=p1 listcigs", reloads=0)[0]
@@ -1907,20 +2132,29 @@ def rules_selftest(check, check_true) -> None:
 def notation_selftest(check_true) -> None:
     """Round trips and refusals, exact texts."""
     for given, want in (
-        ("p1=2/4[saw,mg] p2=4/4[beer,cuff] tube=2L3B turn=p1",
-         "p1=2/4[saw,mg] p2=4/4[beer,cuff] tube=2L3B turn=p1"),
-        ("turn=p2 p2=2/2 phoned=p2@4,6 p1=2/2[beer,mg,beer] tube=1L2B",
-         "p1=2/2[beer,mg,beer] p2=2/2 tube=1L2B turn=p2 phoned=p2@6,4"),
-        ("dealer=aim:p1,med sawed listcigs p1=2/2 p2=2/2 tube=1L1B turn=p2",
-         "p1=2/2 p2=2/2 tube=1L1B turn=p2 sawed listcigs dealer=aim:p1,med"),
+        (
+            "p1=2/4[saw,mg] p2=4/4[beer,cuff] tube=2L3B turn=p1",
+            "p1=2/4[saw,mg] p2=4/4[beer,cuff] tube=2L3B turn=p1",
+        ),
+        (
+            "turn=p2 p2=2/2 phoned=p2@4,6 p1=2/2[beer,mg,beer] tube=1L2B",
+            "p1=2/2[beer,mg,beer] p2=2/2 tube=1L2B turn=p2 phoned=p2@6,4",
+        ),
+        (
+            "dealer=aim:p1,med sawed listcigs p1=2/2 p2=2/2 tube=1L1B turn=p2",
+            "p1=2/2 p2=2/2 tube=1L1B turn=p2 sawed listcigs dealer=aim:p1,med",
+        ),
         ("p1=2/2 p2=2/2[saw] tube=2L2B turn=p2 known=p2:0L dealer=seen", None),
         ("p1=2/2[cig] p2=2/3[med] tube=2L2B turn=p2 listcigs", None),
         ("p1=2/2 p2=2/2 tube=2L2B turn=p1 phoned=p1@4 phoned=p2@5", None),
         ("p1=2/2[mg,mg,mg,mg,mg,mg,mg,mg] p2=2/2 tube=1L1B turn=p1", None),
         ("p1=2/2 p2=2/2 tube=2L2B turn=p2 sawed known=p2:0L dealer=seen", None),
         ("p1=2/2 p2=2/2 tube=2L2B turn=p2 sawed dealer=aim:p1,med", None),
-        ("p1=2/2[cuff] p2=2/2 p3=1/2 tube=1L1B turn=p1 restraintused dir=ccw "
-         "cuffed=p2 skipped=p3 known=p1:0L known=p3:1B", None),
+        (
+            "p1=2/2[cuff] p2=2/2 p3=1/2 tube=1L1B turn=p1 restraintused dir=ccw "
+            "cuffed=p2 skipped=p3 known=p1:0L known=p3:1B",
+            None,
+        ),
         # A skipped seat to move is read only once the round is over.
         ("p1=2/2 p2=2/2 tube=1L2B turn=p1 skipped=p2", None),
         ("p1=2/2 p2=0/2 tube=1L2B turn=p1 skipped=p1", None),
@@ -1952,16 +2186,22 @@ def notation_selftest(check_true) -> None:
         ("p1=2/2 p2=2/2 tube=2L2B turn=p2 sawed dealer=believes:B", MSG_SAW_MEMORY_CLASH),
         ("p1=2/2 p2=2/2 tube=2L2B turn=p2 sawed known=p2:0B dealer=seen", MSG_SAW_MEMORY_CLASH),
         # On a flipped chamber the type is the one it fires as now.
-        ("p1=2/2 p2=2/2 tube=2L2B turn=p2 sawed flipped known=p2:0B dealer=seen",
-         MSG_SAW_MEMORY_CLASH),
+        (
+            "p1=2/2 p2=2/2 tube=2L2B turn=p2 sawed flipped known=p2:0B dealer=seen",
+            MSG_SAW_MEMORY_CLASH,
+        ),
         ("p1=2/2 p2=2/2 tube=0L0B turn=p2 dealer=med", MSG_EMPTY_TUBE),
-        ("p1=2/2 p2=2/2 tube=1L1B turn=p1[beer]",
-         "items go on the seat, as in p1=2/2[beer], not on turn="),
+        (
+            "p1=2/2 p2=2/2 tube=1L1B turn=p1[beer]",
+            "items go on the seat, as in p1=2/2[beer], not on turn=",
+        ),
         # A seat loses one turn and is freed when its next turn starts.
         ("p1=2/2 p2=2/2[cuff] tube=1L2B turn=p1 skipped=p1", MSG_MOVER_SKIPPED.format(1)),
         ("p1=2/2 p2=2/2 tube=1L2B turn=p1 cuffed=p2 skipped=p2", MSG_CUFFED_AND_SKIPPED.format(2)),
-        ("p1=2/2 p2=2/2 p3=2/2 tube=1L2B turn=p2 cuffed=p3 skipped=p3",
-         MSG_CUFFED_AND_SKIPPED.format(3)),
+        (
+            "p1=2/2 p2=2/2 p3=2/2 tube=1L2B turn=p2 cuffed=p3 skipped=p3",
+            MSG_CUFFED_AND_SKIPPED.format(3),
+        ),
     )
     for text, want in refusals:
         try:
@@ -1978,19 +2218,57 @@ def notation_selftest(check_true) -> None:
     check_true("bare state refuses phoned", got == MSG_WHOLE_POSITION_ONLY, got)
 
     for text, seat, mode, opp, want in (
-        ("p1=2/2 p2=2/2 tube=1L1B turn=p2 dealer=med", 0, "don", "optimal", MSG_DEALER_NEEDS_DEALER),
-        ("p1=2/2 p2=2/2 tube=1L1B turn=p2 dealer=believes:B", 0, "don", "dealer", MSG_BELIEVES_STORY_ONLY),
-        ("p1=2/2 p2=2/2 tube=1L1B turn=p2 dealer=aim:self", 0, "story", "dealer", MSG_AIM_SELF_DON_ONLY),
-        ("p1=2/2 p2=2/2 tube=2L2B turn=p1 phoned=p1@4", 0, "don", "optimal",
-         MSG_PHONED_ADVISED_SEAT.format(1)),
-        ("p1=2/2 p2=2/2 tube=2L2B turn=p1 phoned=p2@4", 1, "don", "optimal",
-         MSG_PHONED_ADVISED_SEAT.format(2)),
+        (
+            "p1=2/2 p2=2/2 tube=1L1B turn=p2 dealer=med",
+            0,
+            "don",
+            "optimal",
+            MSG_DEALER_NEEDS_DEALER,
+        ),
+        (
+            "p1=2/2 p2=2/2 tube=1L1B turn=p2 dealer=believes:B",
+            0,
+            "don",
+            "dealer",
+            MSG_BELIEVES_STORY_ONLY,
+        ),
+        (
+            "p1=2/2 p2=2/2 tube=1L1B turn=p2 dealer=aim:self",
+            0,
+            "story",
+            "dealer",
+            MSG_AIM_SELF_DON_ONLY,
+        ),
+        (
+            "p1=2/2 p2=2/2 tube=2L2B turn=p1 phoned=p1@4",
+            0,
+            "don",
+            "optimal",
+            MSG_PHONED_ADVISED_SEAT.format(1),
+        ),
+        (
+            "p1=2/2 p2=2/2 tube=2L2B turn=p1 phoned=p2@4",
+            1,
+            "don",
+            "optimal",
+            MSG_PHONED_ADVISED_SEAT.format(2),
+        ),
         # The Dealer phones only with more than two shells in the tube; the
         # minimising model's p2 is not held to that.
-        ("p1=2/2 p2=2/2[beer] tube=1L1B turn=p2 phoned=p2@2", 0, "don", "dealer",
-         MSG_DEALER_READ_TOO_SMALL.format(2)),
-        ("p1=2/2 p2=2/2 tube=1L0B turn=p1 phoned=p2@3,2", 0, "story", "dealer",
-         MSG_DEALER_READ_TOO_SMALL.format(2)),
+        (
+            "p1=2/2 p2=2/2[beer] tube=1L1B turn=p2 phoned=p2@2",
+            0,
+            "don",
+            "dealer",
+            MSG_DEALER_READ_TOO_SMALL.format(2),
+        ),
+        (
+            "p1=2/2 p2=2/2 tube=1L0B turn=p1 phoned=p2@3,2",
+            0,
+            "story",
+            "dealer",
+            MSG_DEALER_READ_TOO_SMALL.format(2),
+        ),
         ("p1=2/2 p2=2/2 tube=1L0B turn=p1 phoned=p2@3", 0, "don", "dealer", "solved"),
         ("p1=2/2 p2=2/2[beer] tube=1L1B turn=p2 phoned=p2@2", 0, "don", "optimal", "solved"),
     ):
@@ -1999,7 +2277,9 @@ def notation_selftest(check_true) -> None:
             got = "solved"
         except Refused as exc:
             got = str(exc)
-        name = f"solved: {text.split()[-1]} {opp}" if want == "solved" else f"not solved: {want[:40]}"
+        name = (
+            f"solved: {text.split()[-1]} {opp}" if want == "solved" else f"not solved: {want[:40]}"
+        )
         check_true(name, got == want, got)
 
 
@@ -2102,13 +2382,17 @@ def dealer_selftest(check, check_true) -> None:
     #     on one blank, the tube empties and budget 0 gives 1/(1+1) = 1/2.
     #     Value max(1, 1/2, ...) = 1, the top row, under either opponent.
     for opp in ("dealer", "optimal"):
-        v, d, acts = run("p1=1/1[inv] p2=1/1 tube=0L2B turn=p1 known=p2:0B",
-                         reloads=0, opponent=opp)
+        v, d, acts = run(
+            "p1=1/1[inv] p2=1/1 tube=0L2B turn=p1 known=p2:0B", reloads=0, opponent=opp
+        )
         check(f"{opp} root pick by p1: value", v, 1.0, tight)
         check(f"{opp} root pick by p1: shoot self", d["shoot self"], 1.0, tight)
         check(f"{opp} root pick by p1: shoot p2", d["shoot p2"], 0.5, tight)
-        check_true(f"{opp} root pick by p1: value is the top row",
-                   abs(v - acts[0][1]) <= tight, f"top={acts[0]!r}")
+        check_true(
+            f"{opp} root pick by p1: value is the top row",
+            abs(v - acts[0][1]) <= tight,
+            f"top={acts[0]!r}",
+        )
 
     # D10. p1=1/1[mg] p2=1/1 tube=1L1B turn=p1 known=p2:1L.  p1 has not seen
     #     offset 1, so it is redrawn from p1's pool 1L1B, the Dealer seeing it:
@@ -2122,17 +2406,23 @@ def dealer_selftest(check, check_true) -> None:
     #     tell p1 the chamber is live.  The glass is still offered and changes
     #     nothing: then shoot p2 -> 1.  Value 1.
     for opp in ("dealer", "optimal"):
-        v, d, _ = run("p1=1/1[mg] p2=1/1 tube=1L1B turn=p1 known=p2:1L",
-                      reloads=0, opponent=opp)
+        v, d, _ = run("p1=1/1[mg] p2=1/1 tube=1L1B turn=p1 known=p2:1L", reloads=0, opponent=opp)
         check(f"{opp} glass past Dealer memory: value", v, 1.0, tight)
-        check(f"{opp} glass past Dealer memory: glass", d.get("use Magnifying Glass", -1.0),
-              1.0, tight)
+        check(
+            f"{opp} glass past Dealer memory: glass",
+            d.get("use Magnifying Glass", -1.0),
+            1.0,
+            tight,
+        )
         check(f"{opp} glass past Dealer memory: shoot p2", d["shoot p2"], 0.5, tight)
-        v, d, _ = run("p1=1/3[mg] p2=1/3 tube=1L0B turn=p1 known=p2:0L",
-                      reloads=0, opponent=opp)
+        v, d, _ = run("p1=1/3[mg] p2=1/3 tube=1L0B turn=p1 known=p2:0L", reloads=0, opponent=opp)
         check(f"{opp} glass on a deducible chamber: value", v, 1.0, tight)
-        check(f"{opp} glass on a deducible chamber: offered",
-              d.get("use Magnifying Glass", -1.0), 1.0, tight)
+        check(
+            f"{opp} glass on a deducible chamber: offered",
+            d.get("use Magnifying Glass", -1.0),
+            1.0,
+            tight,
+        )
 
     # A sawed Dealer that knows a blank fires it into itself, keeps the
     # saw and fires the last live shell at p1 for 2 charges -> 0.
@@ -2167,8 +2457,7 @@ def dealer_selftest(check, check_true) -> None:
     _, outs = first_pass("p1=1/1 p2=1/1 tube=1L2B turn=p2")
     check_mass("dealer coin: endless L < B shoots self", outs, {"shoot self": 1.0})
     _, outs = first_pass("p1=1/1 p2=1/1 tube=1L1B turn=p2")
-    check_mass("dealer coin: endless tie is fair", outs,
-               {"shoot self": 0.5, "shoot p1": 0.5})
+    check_mass("dealer coin: endless tie is fair", outs, {"shoot self": 0.5, "shoot p1": 0.5})
     _, outs = first_pass("p1=1/1 p2=1/1 tube=2L1B turn=p2", "story")
     check_mass("dealer coin: story is fair", outs, {"shoot self": 0.5, "shoot p1": 0.5})
 
@@ -2179,25 +2468,30 @@ def dealer_selftest(check, check_true) -> None:
     check_mass("dealer scan order: glass first", outs, {"use Magnifying Glass": 1.0})
     _, outs = first_pass("p1=2/2[beer,mg] p2=2/2[adr] tube=1L2B turn=p2")
     check_mass("dealer steal order: Beer", outs, {"steal Beer from p1 and use it": 1.0})
-    check_true("dealer steal order: hands", hands(outs) == {"p1=2/2[mg] p2=2/2"},
-               f"{hands(outs)}")
+    check_true("dealer steal order: hands", hands(outs) == {"p1=2/2[mg] p2=2/2"}, f"{hands(outs)}")
     _, outs = first_pass("p1=2/2 p2=2/2[cuff,beer,cuff] tube=1L2B turn=p2")
     check_mass("dealer own copy: Handcuffs", outs, {"use Handcuffs": 1.0})
-    check_true("dealer own copy: first one goes",
-               {print_state(s) for _, _, s, _ in outs}
-               == {"p1=2/2 p2=2/2[beer,cuff] tube=1L2B turn=p2 restraintused cuffed=p1"},
-               f"{ {print_state(s) for _, _, s, _ in outs} }")
+    check_true(
+        "dealer own copy: first one goes",
+        {print_state(s) for _, _, s, _ in outs}
+        == {"p1=2/2 p2=2/2[beer,cuff] tube=1L2B turn=p2 restraintused cuffed=p1"},
+        f"{ {print_state(s) for _, _, s, _ in outs} }",
+    )
     _, outs = first_pass("p1=2/2[beer,mg,beer] p2=2/2[adr] tube=1L2B turn=p2")
     check_mass("dealer steals p1's first copy", outs, {"steal Beer from p1 and use it": 1.0})
-    check_true("dealer steals p1's first copy: hands",
-               hands(outs) == {"p1=2/2[mg,beer] p2=2/2"}, f"{hands(outs)}")
+    check_true(
+        "dealer steals p1's first copy: hands",
+        hands(outs) == {"p1=2/2[mg,beer] p2=2/2"},
+        f"{hands(outs)}",
+    )
 
     # A live shell seen through the glass is shot at p1, a blank at the Dealer.
     sv, outs = first_pass("p1=2/2 p2=2/2[mg] tube=1L1B turn=p2")
     check_mass("dealer glass: used first", outs, {"use Magnifying Glass": 1.0})
-    ok = all(mass(sv.dealer_pass(s, m)) ==
-             {("shoot p1" if s.slots[0][0] == "L" else "shoot self"): 1.0}
-             for _, _, s, m in outs)
+    ok = all(
+        mass(sv.dealer_pass(s, m)) == {("shoot p1" if s.slots[0][0] == "L" else "shoot self"): 1.0}
+        for _, _, s, m in outs
+    )
     check_true("dealer glass: shot follows the shell", ok, "live -> p1, blank -> self")
 
     # The saw fallback: STORY half saw, half self; ENDLESS with L > B always
@@ -2206,13 +2500,13 @@ def dealer_selftest(check, check_true) -> None:
     check_mass("dealer saw fallback: story", outs, {"use Hand Saw": 0.5, "shoot self": 0.5})
     sv, outs = first_pass("p1=2/2 p2=2/2[saw] tube=2L1B turn=p2")
     check_mass("dealer saw fallback: endless L > B", outs, {"use Hand Saw": 1.0})
-    check_mass("dealer saw fallback: then p1", sv.dealer_pass(outs[0][2], outs[0][3]),
-               {"shoot p1": 1.0})
+    check_mass(
+        "dealer saw fallback: then p1", sv.dealer_pass(outs[0][2], outs[0][3]), {"shoot p1": 1.0}
+    )
     _, outs = first_pass("p1=2/2 p2=2/2[saw] tube=1L2B turn=p2")
     check_mass("dealer saw fallback: endless L < B", outs, {"shoot self": 1.0})
     _, outs = first_pass("p1=2/2[saw] p2=2/2[adr] tube=2L1B turn=p2")
-    check_mass("dealer saw fallback: stolen saw", outs,
-               {"steal Hand Saw from p1 and use it": 1.0})
+    check_mass("dealer saw fallback: stolen saw", outs, {"steal Hand Saw from p1 and use it": 1.0})
 
     # A Dealer in the middle of its turn.
     believes = Memory(True, "B", DEALER, False)
@@ -2220,9 +2514,11 @@ def dealer_selftest(check, check_true) -> None:
     check_mass("dealer believes blank: shoots itself", outs, {"shoot self": 1.0})
     _, outs = first_pass("p1=2/2 p2=2/2[saw] tube=2L2B turn=p2", "story")
     check_mass("dealer fresh: saw coin", outs, {"use Hand Saw": 0.5, "shoot self": 0.5})
-    check_true("dealer fresh: saw aims at p1",
-               all(m.target == PLAYER for _, label, _, m in outs if label == "use Hand Saw"),
-               "target p1")
+    check_true(
+        "dealer fresh: saw aims at p1",
+        all(m.target == PLAYER for _, label, _, m in outs if label == "use Hand Saw"),
+        "target p1",
+    )
     aim_self = Memory(False, None, DEALER, False)
     _, outs = first_pass("p1=2/2 p2=2/2 tube=2L2B turn=p2", mem=aim_self)
     check_mass("dealer aims at itself", outs, {"shoot self": 1.0})
@@ -2238,12 +2534,18 @@ def dealer_selftest(check, check_true) -> None:
         ("p1=2/2 p2=2/2[saw] tube=2L2B turn=p2 dealer=believes:B", "story", believes),
         ("p1=2/2 p2=2/2 tube=2L2B turn=p2 dealer=aim:self", "don", aim_self),
         ("p1=2/2 p2=2/3[med,med] tube=2L2B turn=p2 dealer=med", "don", used_med),
-        ("p1=2/2 p2=2/2 tube=2L2B turn=p2 sawed dealer=aim:p1,med", "don",
-         Memory(False, None, PLAYER, True)),
+        (
+            "p1=2/2 p2=2/2 tube=2L2B turn=p2 sawed dealer=aim:p1,med",
+            "don",
+            Memory(False, None, PLAYER, True),
+        ),
     ):
         starts, _, _ = root_starts(parse_position(pos, 0), 0, mode, "dealer")
-        check_true(f"dealer= memory: {pos.split('dealer=')[1]}",
-                   len(starts) == 1 and starts[0][2] == want, f"{starts[0][2]}")
+        check_true(
+            f"dealer= memory: {pos.split('dealer=')[1]}",
+            len(starts) == 1 and starts[0][2] == want,
+            f"{starts[0][2]}",
+        )
 
     # A sawed barrel with dealer=seen: the Dealer saws a chamber it has seen
     # only when that chamber is live (lines 181 and 203-215), so every seat
@@ -2266,16 +2568,24 @@ def dealer_selftest(check, check_true) -> None:
     # Value 2/9.  Averaging over a blank chamber as well gives 1/4.
     pos = parse_position("p1=3/3 p2=3/3 tube=2L2B turn=p2 sawed known=p2:0L dealer=seen", 0)
     starts, _, _ = root_starts(pos, 0, "don", "dealer")
-    check_true("sawed dealer=seen: one start, chamber live to both",
-               len(starts) == 1 and starts[0][1].slots[0] == ("L", (PLAYER, DEALER))
-               and starts[0][2] == Memory(True, "L", PLAYER, False), f"{len(starts)} starts")
+    check_true(
+        "sawed dealer=seen: one start, chamber live to both",
+        len(starts) == 1
+        and starts[0][1].slots[0] == ("L", (PLAYER, DEALER))
+        and starts[0][2] == Memory(True, "L", PLAYER, False),
+        f"{len(starts)} starts",
+    )
     v, _, _ = dealer("p1=3/3 p2=3/3 tube=2L2B turn=p2 sawed known=p2:0L dealer=seen")
     check("sawed dealer=seen: value", v, 2.0 / 9.0, tight)
     # At 2 charges each the sawed live shell takes both of p1's: 0, in either
     # brain and whatever the reload budget.
     for tube, mode, reloads in itertools.product(("1L2B", "2L2B"), ("don", "story"), (0, 2)):
-        v, _, _ = run(f"p1=2/2 p2=2/2 tube={tube} turn=p2 sawed known=p2:0L dealer=seen",
-                      reloads=reloads, mode=mode, opponent="dealer")
+        v, _, _ = run(
+            f"p1=2/2 p2=2/2 tube={tube} turn=p2 sawed known=p2:0L dealer=seen",
+            reloads=reloads,
+            mode=mode,
+            opponent="dealer",
+        )
         check(f"sawed dealer=seen: {tube} {mode} reloads {reloads}", v, 0.0, tight)
 
     # The same positions with the chamber flipped: known= and the counts name
@@ -2285,20 +2595,22 @@ def dealer_selftest(check, check_true) -> None:
     # once the live shell is fired, so its value is 2/9 again.
     for text, sawed, weights in (
         # Before the flip 1L3B: loaded live (1/4) it fires blank.
-        ("p1=3/3 p2=3/3[saw] tube=2L2B turn=p2 flipped known=p2:0L", False,
-         {"B": 0.25, "L": 0.75}),
+        ("p1=3/3 p2=3/3[saw] tube=2L2B turn=p2 flipped known=p2:0L", False, {"B": 0.25, "L": 0.75}),
         # Before the flip 3L1B: loaded live (3/4) it fires blank.
-        ("p1=3/3 p2=3/3[saw] tube=2L2B turn=p2 flipped known=p2:0B", False,
-         {"B": 0.75, "L": 0.25}),
+        ("p1=3/3 p2=3/3[saw] tube=2L2B turn=p2 flipped known=p2:0B", False, {"B": 0.75, "L": 0.25}),
         ("p1=3/3 p2=3/3 tube=2L2B turn=p2 sawed flipped known=p2:0L", True, {"L": 1.0}),
     ):
         starts, _, _ = root_starts(parse_position(text + " dealer=seen", 0), 0, "don", "dealer")
         ok = len(starts) == len(weights)
         for w, st, mem in starts:
             now = flip(st.slots[0][0])
-            ok = (ok and st.inverted and abs(w - weights.get(now, 0.0)) < tight
-                  and mem == Memory(True, now, aim(now), False)
-                  and st.slots[0][1] == ((PLAYER, DEALER) if sawed else (DEALER,)))
+            ok = (
+                ok
+                and st.inverted
+                and abs(w - weights.get(now, 0.0)) < tight
+                and mem == Memory(True, now, aim(now), False)
+                and st.slots[0][1] == ((PLAYER, DEALER) if sawed else (DEALER,))
+            )
         check_true(f"flipped dealer=seen: {text.split('tube=')[1]}", ok, f"{len(starts)} starts")
     v, _, _ = dealer("p1=3/3 p2=3/3 tube=2L2B turn=p2 sawed flipped known=p2:0L dealer=seen")
     check("sawed flipped dealer=seen: value", v, 2.0 / 9.0, tight)
@@ -2311,18 +2623,29 @@ def dealer_selftest(check, check_true) -> None:
     text = "p1=2/2 p2=2/2 tube=4L4B turn=p2 known=p2:0L,1L,2B,3B,4L,5B"
     pos = parse_position(text + " dealer=seen", 0)
     starts, most, dropped = root_starts(pos, 0, "don", "dealer")
-    ok = (not dropped and most == 6 and len(starts) == 50
-          and abs(sum(w for w, _, _ in starts) - 1.0) < tight
-          and all(all(s.slots[j][0] is not None and s.slots[j][1] == (DEALER,)
-                      for j in range(6)) and s.slots[6:] == ((None, ()),) * 2
-                  for _, s, _ in starts)
-          and all(m == Memory(True, s.slots[0][0], aim(s.slots[0][0]), False)
-                  for _, s, m in starts))
-    check_true("dealer: every seen shell is drawn", ok,
-               f"dropped={dropped} most={most} starts={len(starts)}")
+    ok = (
+        not dropped
+        and most == 6
+        and len(starts) == 50
+        and abs(sum(w for w, _, _ in starts) - 1.0) < tight
+        and all(
+            all(s.slots[j][0] is not None and s.slots[j][1] == (DEALER,) for j in range(6))
+            and s.slots[6:] == ((None, ()),) * 2
+            for _, s, _ in starts
+        )
+        and all(m == Memory(True, s.slots[0][0], aim(s.slots[0][0]), False) for _, s, m in starts)
+    )
+    check_true(
+        "dealer: every seen shell is drawn",
+        ok,
+        f"dropped={dropped} most={most} starts={len(starts)}",
+    )
     starts, _, dropped = root_starts(parse_position(text, 0), 0, "don", "optimal")
-    check_true("optimal: the limit of 4 still drops", dropped and len(starts) == 1,
-               f"dropped={dropped} starts={len(starts)}")
+    check_true(
+        "optimal: the limit of 4 still drops",
+        dropped and len(starts) == 1,
+        f"dropped={dropped} starts={len(starts)}",
+    )
 
     # p1=1/1 p2=1/1 tube=3L3B turn=p2 known=p2:1L,2L,3L,4B,5B.  p2 has seen
     # five of the six shells, so in every start the counts give it the
@@ -2332,8 +2655,10 @@ def dealer_selftest(check, check_true) -> None:
     # takes that live shell and gets the gun on one charge with two live
     # shells left.  A live shell into p1 ends it, and any shot at p2 hands p2
     # the gun with a live shell still in the tube, which it fires at p1: 0.
-    for pos_text in ("p1=1/1 p2=1/1 tube=3L3B turn=p2 known=p2:1L,2L,3L,4B,5B",
-                     "p1=2/2 p2=2/2 tube=3L3B turn=p2 known=p2:1L,2L,3L,4B,5B"):
+    for pos_text in (
+        "p1=1/1 p2=1/1 tube=3L3B turn=p2 known=p2:1L,2L,3L,4B,5B",
+        "p1=2/2 p2=2/2 tube=3L3B turn=p2 known=p2:1L,2L,3L,4B,5B",
+    ):
         v, _, _ = dealer(pos_text)
         check(f"dealer reads five shells: {pos_text.split()[0]}", v, 0.0, tight)
     # p1=1/2 p2=2/2 tube=3L3B turn=p1 known=p2:1L,2L,3B,4B,5L.  Whatever p1
@@ -2354,11 +2679,17 @@ def dealer_selftest(check, check_true) -> None:
         after = sv.dealer_pass(s, m)
         check_mass(f"dealer {mode} beer after glass: beer", after, {"use Beer": 1.0})
         m2 = after[0][3]
-        want = (Memory(True, "B", DEALER, False) if mode == "story"
-                else Memory(False, None, DEALER, False))
+        want = (
+            Memory(True, "B", DEALER, False)
+            if mode == "story"
+            else Memory(False, None, DEALER, False)
+        )
         check_true(f"dealer {mode} beer after glass: memory", m2 == want, f"{m2}")
-        check_mass(f"dealer {mode} beer after glass: stale target",
-                   sv.dealer_pass(after[0][2], m2), {"shoot self": 1.0})
+        check_mass(
+            f"dealer {mode} beer after glass: stale target",
+            sv.dealer_pass(after[0][2], m2),
+            {"shoot self": 1.0},
+        )
 
     # The last shell in both brains.
     for mode in ("don", "story"):
@@ -2377,18 +2708,24 @@ def dealer_selftest(check, check_true) -> None:
         _, outs = first_pass(pos, "don")
         check_mass(f"dealer deduction {rule}: endless", outs, {shot: 1.0})
         _, outs = first_pass(pos, "story")
-        check_mass(f"dealer deduction {rule}: none in story", outs,
-                   {"shoot self": 0.5, "shoot p1": 0.5})
+        check_mass(
+            f"dealer deduction {rule}: none in story", outs, {"shoot self": 0.5, "shoot p1": 0.5}
+        )
 
     # The Inverter writes a live shell and moves the counts.
     sv, outs = first_pass("p1=2/2 p2=2/2[mg,inv] tube=1L2B turn=p2")
     _, _, s, m = next(o for o in outs if o[2].slots[0][0] == "B")
     after = sv.dealer_pass(s, m)
     s2, m2 = after[0][2], after[0][3]
-    check_true("dealer inverter: known blank made live",
-               mass(after) == {"use Inverter": 1.0} and s2.slots[0] == ("L", (DEALER,))
-               and (s2.live, s2.blank) == (2, 1) and m2.known == "L" and m2.target == PLAYER,
-               f"chamber={s2.slots[0]} counts={s2.live}L{s2.blank}B")
+    check_true(
+        "dealer inverter: known blank made live",
+        mass(after) == {"use Inverter": 1.0}
+        and s2.slots[0] == ("L", (DEALER,))
+        and (s2.live, s2.blank) == (2, 1)
+        and m2.known == "L"
+        and m2.target == PLAYER,
+        f"chamber={s2.slots[0]} counts={s2.live}L{s2.blank}B",
+    )
     # STORY keeps "blank" through a Beer, so the Inverter meets a fresh,
     # unresolved chamber: 1L2B after the Beer, live stays (1/3), blank turns
     # live (2/3, the counts become 2L1B).  Either way the chamber is live.
@@ -2396,37 +2733,48 @@ def dealer_selftest(check, check_true) -> None:
     _, _, s, m = next(o for o in outs if o[2].slots[0][0] == "B")
     after = sv.dealer_pass(s, m)
     inv = sv.dealer_pass(after[0][2], after[0][3])
-    check_true("dealer inverter: unseen chamber",
-               mass(inv) == {"use Inverter": 1.0}
-               and all(o[2].slots[0] == ("L", (DEALER,)) for o in inv),
-               "every branch live and seen by the Dealer")
-    check("dealer inverter: unseen chamber moved counts",
-          sum(p for p, _, st2, _ in inv if st2.live == 2), 2.0 / 3.0, tight)
+    check_true(
+        "dealer inverter: unseen chamber",
+        mass(inv) == {"use Inverter": 1.0} and all(o[2].slots[0] == ("L", (DEALER,)) for o in inv),
+        "every branch live and seen by the Dealer",
+    )
+    check(
+        "dealer inverter: unseen chamber moved counts",
+        sum(p for p, _, st2, _ in inv if st2.live == 2),
+        2.0 / 3.0,
+        tight,
+    )
 
     # The Dealer's phone picks offsets 1 to size-1 uniformly, including one it
     # has already seen: offset 1 here, which adds no new reading, with 1/3.
     _, outs = first_pass("p1=2/2 p2=2/2[phone] tube=2L2B turn=p2 known=p1:1B known=p2:1B")
     check_mass("dealer phone: used", outs, {"use Burner Phone": 1.0})
-    again = sum(p for p, _, st2, _ in outs
-                if sum(1 for _, w in st2.slots if DEALER in w) == 1)
+    again = sum(p for p, _, st2, _ in outs if sum(1 for _, w in st2.slots if DEALER in w) == 1)
     check("dealer phone: seen offset drawn", again, 1.0 / 3.0, tight)
     _, outs = first_pass("p1=2/2 p2=2/2[phone] tube=1L1B turn=p2")
-    check_true("dealer phone: not on two shells", "use Burner Phone" not in mass(outs),
-               f"{sorted(mass(outs))}")
+    check_true(
+        "dealer phone: not on two shells",
+        "use Burner Phone" not in mass(outs),
+        f"{sorted(mass(outs))}",
+    )
 
     # Expired Medicine: once per turn, never at one charge, not while
     # cigarettes are on the item list.
     sv, outs = first_pass("p1=2/2 p2=2/5[med,med] tube=2L2B turn=p2")
     check_mass("dealer medicine: used", outs, {"use Expired Medicine": 1.0})
-    check_true("dealer medicine: once per turn",
-               all("use Expired Medicine" not in mass(sv.dealer_pass(s, m))
-                   for _, _, s, m in outs), "second copy left unused")
+    check_true(
+        "dealer medicine: once per turn",
+        all("use Expired Medicine" not in mass(sv.dealer_pass(s, m)) for _, _, s, m in outs),
+        "second copy left unused",
+    )
     _, outs = first_pass("p1=2/2 p2=1/4[med] tube=2L2B turn=p2")
-    check_true("dealer medicine: not at one charge",
-               "use Expired Medicine" not in mass(outs), f"{sorted(mass(outs))}")
+    check_true(
+        "dealer medicine: not at one charge",
+        "use Expired Medicine" not in mass(outs),
+        f"{sorted(mass(outs))}",
+    )
     _, outs = first_pass("p1=2/2[cig] p2=3/4[med] tube=2L2B turn=p2")
-    check_mass("dealer medicine: p1 cigarettes out of reach", outs,
-               {"use Expired Medicine": 1.0})
+    check_mass("dealer medicine: p1 cigarettes out of reach", outs, {"use Expired Medicine": 1.0})
     # The list the previous pass built is empty, so p1's Cigarettes do not
     # block the medicine, which comes first in the Dealer's hand.
     _, outs = first_pass("p1=2/2[cig] p2=3/4[adr,med] tube=2L2B turn=p2")
@@ -2434,25 +2782,32 @@ def dealer_selftest(check, check_true) -> None:
     # With p1's Cigarettes on that list, the medicine waits and the Cigarettes
     # are stolen.
     _, outs = first_pass("p1=2/2[cig] p2=3/4[adr,med] tube=2L2B turn=p2 listcigs")
-    check_mass("dealer medicine: stealable cigarettes", outs,
-               {"steal Cigarettes from p1 and use it": 1.0})
+    check_mass(
+        "dealer medicine: stealable cigarettes", outs, {"steal Cigarettes from p1 and use it": 1.0}
+    )
 
     # The stale list blocks the medicine.
     _, outs = first_pass("p1=2/3[cig] p2=2/3[med] tube=2L2B turn=p2 listcigs")
     check_mass("listcigs blocks medicine", outs, {"shoot self": 0.5, "shoot p1": 0.5})
-    check_true("listcigs blocks medicine: shells split",
-               sorted(round(p, 12) for p, _, _, _ in outs) == [0.25] * 4, f"{len(outs)}")
+    check_true(
+        "listcigs blocks medicine: shells split",
+        sorted(round(p, 12) for p, _, _, _ in outs) == [0.25] * 4,
+        f"{len(outs)}",
+    )
     _, outs = first_pass("p1=2/3[cig] p2=2/3[med] tube=2L2B turn=p2")
     check_mass("no listcigs: medicine", outs, {"use Expired Medicine": 1.0})
-    check_true("no listcigs: medicine outcomes",
-               sorted((s.seats[DEALER].hp, p) for p, _, s, _ in outs) == [(1, 0.5), (3, 0.5)],
-               f"{[(s.seats[DEALER].hp, p) for p, _, s, _ in outs]}")
+    check_true(
+        "no listcigs: medicine outcomes",
+        sorted((s.seats[DEALER].hp, p) for p, _, s, _ in outs) == [(1, 0.5), (3, 0.5)],
+        f"{[(s.seats[DEALER].hp, p) for p, _, s, _ in outs]}",
+    )
     # A pass with an Adrenaline in hand puts p1's Cigarettes
     # on the list; stealing the last of them takes them off.
     sv, outs = first_pass("p1=2/3[cig] p2=2/3[adr,mg] tube=2L2B turn=p2")
     check_mass("adrenaline pass: glass", outs, {"use Magnifying Glass": 1.0})
-    check_true("adrenaline pass: listcigs set", all(s.listcigs for _, _, s, _ in outs),
-               "every branch")
+    check_true(
+        "adrenaline pass: listcigs set", all(s.listcigs for _, _, s, _ in outs), "every branch"
+    )
     ok = True
     for _, _, s, m in outs:
         nxt = sv.dealer_pass(s, m)
@@ -2463,9 +2818,11 @@ def dealer_selftest(check, check_true) -> None:
     # A stolen item costs an Adrenaline and p1's copy, and acts for p2.
     _, outs = first_pass("p1=2/2[cig] p2=1/2[adr] tube=2L2B turn=p2")
     s = outs[0][2]
-    check_true("dealer steal: pays and heals p2",
-               s.seats[DEALER].hp == 2 and s.seats[DEALER].items == ()
-               and s.seats[PLAYER].items == (), f"p2={s.seats[DEALER]} p1 items={s.seats[PLAYER].items}")
+    check_true(
+        "dealer steal: pays and heals p2",
+        s.seats[DEALER].hp == 2 and s.seats[DEALER].items == () and s.seats[PLAYER].items == (),
+        f"p2={s.seats[DEALER]} p1 items={s.seats[PLAYER].items}",
+    )
 
     # The stale item list.  With it empty the Dealer's own medicine comes
     # first.  With p1's Cigarettes on it, the stolen glass spends the last
@@ -2474,44 +2831,58 @@ def dealer_selftest(check, check_true) -> None:
     _, outs = first_pass("p1=2/2[mg,cig] p2=2/4[adr,med] tube=2L2B turn=p2")
     check_mass("dealer empty stale list: medicine", outs, {"use Expired Medicine": 1.0})
     sv, outs = first_pass("p1=2/2[mg,cig] p2=2/4[adr,med] tube=2L2B turn=p2 listcigs")
-    check_mass("dealer stale list: stolen glass", outs,
-               {"steal Magnifying Glass from p1 and use it": 1.0})
-    check_true("dealer stale list: still set", all(s.listcigs for _, _, s, _ in outs),
-               "every branch")
-    check_true("dealer stale list: no medicine after",
-               all(set(mass(sv.dealer_pass(s, m))) <= {"shoot self", "shoot p1"}
-                   for _, _, s, m in outs), "shoots on pass 2")
+    check_mass(
+        "dealer stale list: stolen glass", outs, {"steal Magnifying Glass from p1 and use it": 1.0}
+    )
+    check_true(
+        "dealer stale list: still set", all(s.listcigs for _, _, s, _ in outs), "every branch"
+    )
+    check_true(
+        "dealer stale list: no medicine after",
+        all(set(mass(sv.dealer_pass(s, m))) <= {"shoot self", "shoot p1"} for _, _, s, m in outs),
+        "shoots on pass 2",
+    )
 
     # Handcuffs: used on an uncuffed p1, refused when p1 is cuffed, skipped at
     # the root, or on the last shell.
     _, outs = first_pass("p1=2/2 p2=2/2[cuff] tube=1L1B turn=p2")
-    check_true("dealer cuffs: used", mass(outs) == {"use Handcuffs": 1.0}
-               and outs[0][2].seats[PLAYER].cuffed, "p1 cuffed")
+    check_true(
+        "dealer cuffs: used",
+        mass(outs) == {"use Handcuffs": 1.0} and outs[0][2].seats[PLAYER].cuffed,
+        "p1 cuffed",
+    )
     for name, pos, skips in (
         ("already cuffed", "p1=2/2 p2=2/2[cuff] tube=2L1B turn=p2 cuffed=p1", False),
         ("skipped at the root", "p1=2/2 p2=2/2[cuff] tube=2L1B turn=p1 cuffed=p1", True),
         ("last shell", "p1=2/2 p2=2/2[cuff] tube=1L0B turn=p2", False),
     ):
         _, outs = first_pass(pos, skips=skips)
-        check_true(f"dealer cuffs: refused, {name}", "use Handcuffs" not in mass(outs),
-                   f"{sorted(mass(outs))}")
+        check_true(
+            f"dealer cuffs: refused, {name}",
+            "use Handcuffs" not in mass(outs),
+            f"{sorted(mass(outs))}",
+        )
 
     # A story reload deals 2 items: p1 from pool index 0, p2 from index 1.
     st = parse_state("p1=1 p2=1 tube=0L0B", 1)
     dealt = Solver(PLAYER, "story").reload_branches(st)[0][1]
-    check_true("story deal", dealt.seats[0].items == (MG, BEER)
-               and dealt.seats[1].items == (BEER, CIG),
-               f"p1={dealt.seats[0].items} p2={dealt.seats[1].items}")
+    check_true(
+        "story deal",
+        dealt.seats[0].items == (MG, BEER) and dealt.seats[1].items == (BEER, CIG),
+        f"p1={dealt.seats[0].items} p2={dealt.seats[1].items}",
+    )
 
     # The deal passes over a type the seat is at its cap for.  Double or Nothing
     # deals 4 items: p1 holds its one Cigarettes and one Handcuffs and draws
     # from pool index 0, p2 holds its two Beer and draws from index 1.
     st = parse_state("p1=1[cig,cuff] p2=1[beer,beer] tube=0L0B", 1)
     dealt = Solver(PLAYER, "don").reload_branches(st)[0][1]
-    check_true("deal passes over a type at its cap",
-               dealt.seats[0].items == (CIG, CUFF, MG, BEER, SAW, PHONE)
-               and dealt.seats[1].items == (BEER, BEER, CIG, CUFF, SAW, PHONE),
-               f"p1={dealt.seats[0].items} p2={dealt.seats[1].items}")
+    check_true(
+        "deal passes over a type at its cap",
+        dealt.seats[0].items == (CIG, CUFF, MG, BEER, SAW, PHONE)
+        and dealt.seats[1].items == (BEER, BEER, CIG, CUFF, SAW, PHONE),
+        f"p1={dealt.seats[0].items} p2={dealt.seats[1].items}",
+    )
 
     # The flag checks exit 2.
     for name, argv in (
@@ -2534,31 +2905,53 @@ def dealer_selftest(check, check_true) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(
-        description="Independent exact Buckshot Roulette solver (oracle).")
-    ap.add_argument("--position", help="position notation, e.g. "
-                    "\"p1=3/4[saw,beer] p2=2/4[mg] tube=2L3B turn=p1\"")
+    ap = argparse.ArgumentParser(description="Independent exact Buckshot Roulette solver (oracle).")
+    ap.add_argument(
+        "--position", help='position notation, e.g. "p1=3/4[saw,beer] p2=2/4[mg] tube=2L3B turn=p1"'
+    )
     ap.add_argument("--seat", type=int, default=1, help="seat solved for (default 1)")
     ap.add_argument("--reloads", type=int, default=2, help="reload budget (default 2)")
-    ap.add_argument("--mode", choices=("don", "story", "mp"), default="don",
-                    help="item pool and deal: don (default), story or mp; with "
-                         "--opponent dealer, don plays the Double or Nothing "
-                         "Dealer and story the story mode Dealer")
-    ap.add_argument("--opponent", choices=("optimal", "dealer"), default="optimal",
-                    help="optimal (default): every other seat minimises the "
-                         "value; dealer: p2 plays the scripted Dealer (two "
-                         "seats, --seat 1, mode don or story)")
-    ap.add_argument("--heal-floor", type=int, default=1,
-                    help="charges below which healing does nothing (default 1)")
-    ap.add_argument("--items-per-load", type=int, default=None,
-                    help="items dealt to each seat at a reload, 0 to 8 (default: "
-                         "4 for don, 2 for story and mp)")
-    ap.add_argument("--saw-survives", choices=("yes", "no"), default=None,
-                    help="whether a sawed barrel stays sawed through a reload "
-                         "(default: yes for don and story, no for mp)")
-    ap.add_argument("--json", action="store_true",
-                    help="accepted for argv compatibility with the C++ advisor; "
-                         "this tool always writes JSON")
+    ap.add_argument(
+        "--mode",
+        choices=("don", "story", "mp"),
+        default="don",
+        help="item pool and deal: don (default), story or mp; with "
+        "--opponent dealer, don plays the Double or Nothing "
+        "Dealer and story the story mode Dealer",
+    )
+    ap.add_argument(
+        "--opponent",
+        choices=("optimal", "dealer"),
+        default="optimal",
+        help="optimal (default): every other seat minimises the "
+        "value; dealer: p2 plays the scripted Dealer (two "
+        "seats, --seat 1, mode don or story)",
+    )
+    ap.add_argument(
+        "--heal-floor",
+        type=int,
+        default=1,
+        help="charges below which healing does nothing (default 1)",
+    )
+    ap.add_argument(
+        "--items-per-load",
+        type=int,
+        default=None,
+        help="items dealt to each seat at a reload, 0 to 8 (default: "
+        "4 for don, 2 for story and mp)",
+    )
+    ap.add_argument(
+        "--saw-survives",
+        choices=("yes", "no"),
+        default=None,
+        help="whether a sawed barrel stays sawed through a reload "
+        "(default: yes for don and story, no for mp)",
+    )
+    ap.add_argument(
+        "--json",
+        action="store_true",
+        help="accepted for argv compatibility with the C++ advisor; this tool always writes JSON",
+    )
     ap.add_argument("--selftest", action="store_true")
     args = ap.parse_args(argv)
 
@@ -2589,19 +2982,32 @@ def main(argv: list[str] | None = None) -> int:
             ap.error("--opponent dealer solves for p1 only: use --seat 1")
     try:
         value, acts, nodes, dropped = solve_position(
-            pos, args.seat - 1, args.mode, args.opponent, args.items_per_load, saw)
+            pos, args.seat - 1, args.mode, args.opponent, args.items_per_load, saw
+        )
     except Refused as exc:
-        print(json.dumps({"refused": True, "assumptions": [f"Not solved: {exc}"],
-                          "actions": [], "nodeLimitHit": False}))
+        print(
+            json.dumps(
+                {
+                    "refused": True,
+                    "assumptions": [f"Not solved: {exc}"],
+                    "actions": [],
+                    "nodeLimitHit": False,
+                }
+            )
+        )
         print(f"error: Not solved: {exc}", file=sys.stderr)
         return 2
-    print(json.dumps({
-        "value": value,
-        "actions": [{"action": a, "value": v} for a, v in acts],
-        "nodes": nodes,
-        "nodeLimitHit": False,
-        "opponentKnowledgeDropped": dropped,
-    }))
+    print(
+        json.dumps(
+            {
+                "value": value,
+                "actions": [{"action": a, "value": v} for a, v in acts],
+                "nodes": nodes,
+                "nodeLimitHit": False,
+                "opponentKnowledgeDropped": dropped,
+            }
+        )
+    )
     return 0
 
 

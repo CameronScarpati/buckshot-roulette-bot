@@ -229,10 +229,12 @@ DEALER_POSITIONS = [
 # Dealer memories that only one of the Dealer's brains can reach, checked only
 # under that --mode.
 DEALER_MODE_POSITIONS = {
-    "story": ["p1=2/2 p2=2/2[saw] tube=2L2B turn=p2 dealer=believes:B",
-              # The belief beside a blank the Dealer has seen: it does not follow
-              # the chamber as p1 redraws it.
-              "p1=2/2 p2=2/2[saw] tube=2L2B turn=p2 known=p2:0B dealer=believes:B"],
+    "story": [
+        "p1=2/2 p2=2/2[saw] tube=2L2B turn=p2 dealer=believes:B",
+        # The belief beside a blank the Dealer has seen: it does not follow
+        # the chamber as p1 redraws it.
+        "p1=2/2 p2=2/2[saw] tube=2L2B turn=p2 known=p2:0B dealer=believes:B",
+    ],
     "don": ["p1=2/2 p2=2/2 tube=2L2B turn=p2 dealer=aim:self"],
 }
 
@@ -264,13 +266,15 @@ def random_phoned(rng: random.Random, seat: str, shells: int, lowest: int = 2) -
     leaves the draws, and so the rest of the random list, as they are for a
     lowest of 2."""
     low = max(2, shells)
-    sizes = sorted((max(lowest, rng.randint(low, 8)) for _ in range(rng.randint(1, 2))),
-                   reverse=True)
+    sizes = sorted(
+        (max(lowest, rng.randint(low, 8)) for _ in range(rng.randint(1, 2))), reverse=True
+    )
     return f"phoned={seat}@" + ",".join(map(str, sizes))
 
 
-def random_dealer_memory(rng: random.Random, mode: str, sawed: bool,
-                         chamber_seen: str | None) -> str:
+def random_dealer_memory(
+    rng: random.Random, mode: str, sawed: bool, chamber_seen: str | None
+) -> str:
     """A dealer= memory the parser accepts for the position: a sawed barrel goes
     only with aim:p1, with seen on a live chamber, or with med alone."""
     cores = []
@@ -286,8 +290,13 @@ def random_dealer_memory(rng: random.Random, mode: str, sawed: bool,
     return f"dealer={core},med" if rng.random() < 0.5 else f"dealer={core}"
 
 
-def random_positions(count: int, seed: int, max_items: int | None = None,
-                     max_shells: int | None = None, seat: int = 1) -> list[str]:
+def random_positions(
+    count: int,
+    seed: int,
+    max_items: int | None = None,
+    max_shells: int | None = None,
+    seat: int = 1,
+) -> list[str]:
     rng = random.Random(seed)
     top = DEFAULT_MAX_ITEMS["solver"] if max_items is None else max_items
     pool = tubes(max_shells)
@@ -334,8 +343,9 @@ def random_positions(count: int, seed: int, max_items: int | None = None,
     return out
 
 
-def random_dealer_positions(count: int, seed: int, mode: str, max_items: int | None = None,
-                            max_shells: int | None = None) -> list[str]:
+def random_dealer_positions(
+    count: int, seed: int, mode: str, max_items: int | None = None, max_shells: int | None = None
+) -> list[str]:
     """Two-seat positions for the Dealer opponent. Shell facts are read off one
     hidden shuffle of the tube, so facts written for p1 and for p2 agree."""
     rng = random.Random(seed)
@@ -425,12 +435,31 @@ def count_flags(items_per_load: int | None, node_limit: int | None = None) -> li
     return flags
 
 
-def run_advisor(binary: str, position: str, seat: int, reloads: int,
-                heal_floor: int = 1, mode: str = "don", opponent: str = "solver",
-                items_per_load: int | None = None, node_limit: int | None = None) -> dict:
+def run_advisor(
+    binary: str,
+    position: str,
+    seat: int,
+    reloads: int,
+    heal_floor: int = 1,
+    mode: str = "don",
+    opponent: str = "solver",
+    items_per_load: int | None = None,
+    node_limit: int | None = None,
+) -> dict:
     result = subprocess.run(
-        [binary, "--position", position, "--seat", str(seat), "--reloads", str(reloads),
-         "--heal-floor", str(heal_floor), "--json"] + model_flags(mode, opponent, True)
+        [
+            binary,
+            "--position",
+            position,
+            "--seat",
+            str(seat),
+            "--reloads",
+            str(reloads),
+            "--heal-floor",
+            str(heal_floor),
+            "--json",
+        ]
+        + model_flags(mode, opponent, True)
         + count_flags(items_per_load, node_limit),
         capture_output=True,
         text=True,
@@ -441,13 +470,30 @@ def run_advisor(binary: str, position: str, seat: int, reloads: int,
     return json.loads(result.stdout)
 
 
-def run_oracle(position: str, seat: int, reloads: int, heal_floor: int = 1,
-               mode: str = "don", opponent: str = "solver",
-               items_per_load: int | None = None) -> dict:
+def run_oracle(
+    position: str,
+    seat: int,
+    reloads: int,
+    heal_floor: int = 1,
+    mode: str = "don",
+    opponent: str = "solver",
+    items_per_load: int | None = None,
+) -> dict:
     result = subprocess.run(
-        [sys.executable, str(ORACLE), "--position", position, "--seat", str(seat),
-         "--reloads", str(reloads), "--heal-floor", str(heal_floor)]
-        + model_flags(mode, opponent, False) + count_flags(items_per_load),
+        [
+            sys.executable,
+            str(ORACLE),
+            "--position",
+            position,
+            "--seat",
+            str(seat),
+            "--reloads",
+            str(reloads),
+            "--heal-floor",
+            str(heal_floor),
+        ]
+        + model_flags(mode, opponent, False)
+        + count_flags(items_per_load),
         capture_output=True,
         text=True,
         timeout=900,
@@ -494,15 +540,24 @@ def fold_steal_targets(actions: list[dict], seat: int) -> dict[str, float]:
     return folded
 
 
-def compare(position: str, seat: int, reloads: int, binary: str, tolerance: float,
-            heal_floor: int = 1, mode: str = "don", opponent: str = "solver",
-            items_per_load: int | None = None,
-            node_limit: int | None = None) -> list[str] | None:
+def compare(
+    position: str,
+    seat: int,
+    reloads: int,
+    binary: str,
+    tolerance: float,
+    heal_floor: int = 1,
+    mode: str = "don",
+    opponent: str = "solver",
+    items_per_load: int | None = None,
+    node_limit: int | None = None,
+) -> list[str] | None:
     """The disagreements on one position, or None when the advisor stopped at
     its node limit and there is nothing to compare."""
     problems = []
-    mine = run_advisor(binary, position, seat, reloads, heal_floor, mode, opponent,
-                       items_per_load, node_limit)
+    mine = run_advisor(
+        binary, position, seat, reloads, heal_floor, mode, opponent, items_per_load, node_limit
+    )
     if mine.get("nodeLimitHit"):
         return None
     theirs = run_oracle(position, seat, reloads, heal_floor, mode, opponent, items_per_load)
@@ -515,9 +570,7 @@ def compare(position: str, seat: int, reloads: int, binary: str, tolerance: floa
         return problems
 
     if abs(mine["value"] - theirs["value"]) > tolerance:
-        problems.append(
-            f"value {mine['value']:.6f} against {theirs['value']:.6f}"
-        )
+        problems.append(f"value {mine['value']:.6f} against {theirs['value']:.6f}")
 
     mine_actions = fold_steal_targets(mine["actions"], seat)
     their_actions = {entry["action"]: entry["value"] for entry in theirs["actions"]}
@@ -546,33 +599,63 @@ def main() -> int:
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--seat", type=int, default=1)
     parser.add_argument("--quiet", action="store_true")
-    parser.add_argument("--heal-floor", type=int, default=1,
-                        help="charges below which healing does nothing, for the "
-                             "third story stage's faded band (default 1)")
-    parser.add_argument("--opponent", choices=("solver", "optimal", "dealer"),
-                        default="solver",
-                        help="opponent model passed to both solvers: solver "
-                             "(default), the minimising opponent, which the older "
-                             "name optimal also selects; or dealer, the scripted "
-                             "Dealer as p2, which checks DEALER_POSITIONS and needs "
-                             "--seat 1")
-    parser.add_argument("--mode", choices=("don", "story"), default="don",
-                        help="don (default) or story; story is sent to the advisor "
-                             "as story2 and to the oracle as story")
-    parser.add_argument("--items-per-load", type=int, default=None,
-                        help="items dealt to each seat at a reload, passed to both "
-                             "solvers (default: each solver's own for the mode)")
-    parser.add_argument("--node-limit", type=int, default=None,
-                        help="node limit passed to the advisor only; a position it "
-                             "stops at is printed as SKIP and counted apart")
-    parser.add_argument("--max-items", type=int, default=None,
-                        help="most items in a random hand (default 2, or 3 under "
-                             "--opponent dealer)")
-    parser.add_argument("--max-shells", type=int, default=None,
-                        help="leave out random tubes holding more shells than this")
-    parser.add_argument("--jobs", type=int, default=1,
-                        help="positions checked at once (default 1); the report "
-                             "keeps the order of the positions either way")
+    parser.add_argument(
+        "--heal-floor",
+        type=int,
+        default=1,
+        help="charges below which healing does nothing, for the "
+        "third story stage's faded band (default 1)",
+    )
+    parser.add_argument(
+        "--opponent",
+        choices=("solver", "optimal", "dealer"),
+        default="solver",
+        help="opponent model passed to both solvers: solver "
+        "(default), the minimising opponent, which the older "
+        "name optimal also selects; or dealer, the scripted "
+        "Dealer as p2, which checks DEALER_POSITIONS and needs "
+        "--seat 1",
+    )
+    parser.add_argument(
+        "--mode",
+        choices=("don", "story"),
+        default="don",
+        help="don (default) or story; story is sent to the advisor "
+        "as story2 and to the oracle as story",
+    )
+    parser.add_argument(
+        "--items-per-load",
+        type=int,
+        default=None,
+        help="items dealt to each seat at a reload, passed to both "
+        "solvers (default: each solver's own for the mode)",
+    )
+    parser.add_argument(
+        "--node-limit",
+        type=int,
+        default=None,
+        help="node limit passed to the advisor only; a position it "
+        "stops at is printed as SKIP and counted apart",
+    )
+    parser.add_argument(
+        "--max-items",
+        type=int,
+        default=None,
+        help="most items in a random hand (default 2, or 3 under --opponent dealer)",
+    )
+    parser.add_argument(
+        "--max-shells",
+        type=int,
+        default=None,
+        help="leave out random tubes holding more shells than this",
+    )
+    parser.add_argument(
+        "--jobs",
+        type=int,
+        default=1,
+        help="positions checked at once (default 1); the report "
+        "keeps the order of the positions either way",
+    )
     args = parser.parse_args()
     if args.opponent == "optimal":
         args.opponent = "solver"
@@ -589,19 +672,30 @@ def main() -> int:
     if args.opponent == "dealer":
         positions = list(DEALER_POSITIONS) + DEALER_MODE_POSITIONS[args.mode]
         if args.random:
-            positions += random_dealer_positions(args.random, args.seed, args.mode,
-                                                 args.max_items, args.max_shells)
+            positions += random_dealer_positions(
+                args.random, args.seed, args.mode, args.max_items, args.max_shells
+            )
     else:
         positions = list(FIXED_POSITIONS)
         if args.random:
-            positions += random_positions(args.random, args.seed, args.max_items,
-                                          args.max_shells, args.seat)
+            positions += random_positions(
+                args.random, args.seed, args.max_items, args.max_shells, args.seat
+            )
 
     def check(position: str):
         try:
-            return compare(position, args.seat, args.reloads, args.advisor,
-                           args.tolerance, args.heal_floor, args.mode, args.opponent,
-                           args.items_per_load, args.node_limit)
+            return compare(
+                position,
+                args.seat,
+                args.reloads,
+                args.advisor,
+                args.tolerance,
+                args.heal_floor,
+                args.mode,
+                args.opponent,
+                args.items_per_load,
+                args.node_limit,
+            )
         except Exception as error:  # noqa: BLE001 - report and keep going
             return error
 

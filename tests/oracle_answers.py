@@ -22,8 +22,11 @@ LOAD = re.compile(r" load=(\d)(?::(\d+)L(\d+)B:(\d+))?")
 
 def answer(line: str) -> str:
     mode, opponent, reloads, items, floor, seat, text = line.split("|")
-    gaps = [(int(owner) - 1, oracle.ITEM_TOKENS[token], int(by))
-            for owner, listed in TALLY.findall(text) for token, by in GAP.findall(listed)]
+    gaps = [
+        (int(owner) - 1, oracle.ITEM_TOKENS[token], int(by))
+        for owner, listed in TALLY.findall(text)
+        for token, by in GAP.findall(listed)
+    ]
     load = LOAD.search(text)
     text = LOAD.sub("", TALLY.sub("", text))
     position = oracle.parse_position(text, int(reloads))
