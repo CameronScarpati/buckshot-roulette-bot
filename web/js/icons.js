@@ -1,6 +1,9 @@
 // Every drawing on the page: items, the shotgun, charge bolts, small UI icons.
 // Drawn here from simple shapes; nothing is taken from the game.
 
+/** @import { ItemToken } from '../types/bridge.d.ts' */
+
+/** @type {Record<ItemToken, string>} */
 const ITEM_ART = {
   // Magnifying Glass: brass rim, pale lens, dark handle.
   mg: `
@@ -74,6 +77,7 @@ const ITEM_ART = {
     <rect x="17" y="15" width="2.5" height="26" fill="#fff" fill-opacity=".18"/>`,
 };
 
+/** @param {ItemToken} token */
 export function itemSvg(token) {
   const art = ITEM_ART[token];
   if (!art) return '';

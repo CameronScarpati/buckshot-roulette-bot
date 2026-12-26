@@ -8,6 +8,12 @@
 
 import createEngine from './engine.mjs';
 
+/**
+ * @import { Engine } from './engine.mjs'
+ * @import { AdviseOptions, RoundOptions } from '../types/bridge.d.ts'
+ */
+
+/** @type {Promise<Engine> | null} */
 let loading = null;
 
 /** The engine, started on the first call and again after a failure. */
@@ -22,14 +28,19 @@ function engine() {
 }
 
 // The engine takes plain values. Anything else is passed on as a value the
-// engine refuses with its own sentence, rather than one it would misread.
+// engine refuses with its own sentence, rather than one it would misread. That
+// is why these take any value: a message can hold whatever was sent.
+/** @type {(value: any) => string} */
 const text = (value) => (typeof value === 'string' ? value : '');
+/** @type {(value: any, otherwise: number) => number} */
 const whole = (value, otherwise) =>
   Number.isInteger(value) && Math.abs(value) < 2 ** 31 ? value : otherwise;
+/** @type {(value: any) => string} */
 const id = (value) => (Number.isInteger(value) ? String(value) : text(value));
 
+/** @type {Record<string, (m: Engine, ...args: any[]) => string>} */
 const calls = {
-  newRound: (m, options = {}) =>
+  newRound: (m, /** @type {Partial<Record<keyof RoundOptions, any>>} */ options = {}) =>
     m.newRound(
       text(options.mode),
       typeof options.seed === 'number' ? options.seed : Number.NaN,
@@ -40,7 +51,7 @@ const calls = {
     m.act(id(moveId), slot === null || slot === undefined ? -1 : whole(slot, -2)),
   advance: (m) => m.advance(),
   rank: (m) => m.rank(),
-  advise: (m, notation, options = {}) =>
+  advise: (m, notation, /** @type {Partial<Record<keyof AdviseOptions, any>>} */ options = {}) =>
     m.advise(text(notation), text(options.opponent), whole(options.reloads, -1)),
 };
 

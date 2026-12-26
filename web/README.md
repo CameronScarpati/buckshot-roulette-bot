@@ -37,9 +37,10 @@ python3 -m http.server 8000 --directory web
 
 Then open <http://localhost:8000/>. The engine runs in a module Worker, which browsers do not
 start from a `file://` page, so the folder has to be served. To publish the page, copy `web/`
-with the two built files in `web/js/` to the host; `bridge.cpp`, `CMakeLists.txt`, `test/` and
-this file are not needed there. `.github/workflows/pages.yml` does this on every push to `main`
-and publishes the folder with GitHub Pages.
+with the two built files in `web/js/` to the host; `bridge.cpp`, `CMakeLists.txt`, `test/`,
+`types/`, `tsconfig.json`, `.oxlintrc.json` and this file are not needed there.
+`.github/workflows/pages.yml` does this on every push to `main` and publishes the folder
+with GitHub Pages.
 
 ## The three modes
 
@@ -128,9 +129,10 @@ the advisor's tokens: `mg`, `beer`, `cig`, `cuff`, `saw`, `phone`, `adr`, `inv` 
 - **Step**: `events` and the new `view`. Events are `load` (`live`, `blank`, `dealt` per seat,
   `first`, and `freed`, the seats the reload takes the handcuffs off), `shot` (`by`, `target`,
   `shell`, `damage`, the charges it took), `item` (`by`, `item`, `target` when it has one,
-  `text`), `learned` (`by`, `offset`, `shell`), `rule` (the Dealer's reason, `text`), `skip`
-  (`seat`) and `over` (`winner`). An Adrenaline that takes an item is an `adr` event with a
-  target, followed by the event of the item taken.
+  `text`), `learned` (`by`, `offset`, `shell`, and `private`, always true: the other seat is
+  not told), `rule` (`by`, always `p2`, and `text`, the Dealer's reason), `skip` (`seat`) and
+  `over` (`winner`). An Adrenaline that takes an item is an `adr` event with a target,
+  followed by the event of the item taken.
 - **Ranking**: `mover`, `opponent`, `refused` (null, or why there is nothing to rank),
   `moves` (best first, each `id`, `label`, `win`, the chance of being the last seat
   standing, and `note`, null or a sentence on a move that only spends an item), `stopped`
@@ -155,3 +157,15 @@ node web/test/smoke.mjs build-web/web build/advisor
 
 The `web` job in `.github/workflows/build.yml` installs Emscripten 6.0.10 and runs the build
 commands above and these three on every push to `main` and every pull request against it.
+
+## Checking the page's code
+
+```sh
+npx --yes oxlint@1.99.0 -c web/.oxlintrc.json web
+npx --yes --package typescript@6.0.3 tsc -p web
+```
+
+The first looks for likely mistakes in `js/` and `test/`; the second checks the types that the
+comments in `js/` give, with the values above described in `types/`, and needs no built engine.
+The `page` job in `.github/workflows/build.yml` runs both on every push to `main` and every
+pull request against it.

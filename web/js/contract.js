@@ -1,12 +1,19 @@
 // Checks for the values the bridge returns (README.md describes them). Each
 // function returns a list of problems, empty when the value has the shape the
 // page reads. The page's browser checks run them on every value the bridge
-// returns.
+// returns. What a field holds is typed any because its shape is what is
+// checked; the names of the fields come from the types.
 
 import { ITEM_TOKENS } from './vocab.js';
 
+/**
+ * @import { EngineEvent, Move, RankedMove, Ranking, Seat, Shell, Step, Tube, View } from '../types/bridge.d.ts'
+ * @import { Unchecked } from '../types/page.d.ts'
+ */
+
 const SEATS = ['p1', 'p2'];
 const MODES = ['don', 'story1', 'story2', 'story3'];
+/** @type {Record<EngineEvent['kind'], string[]>} */
 const EVENT_KEYS = {
   load: ['kind', 'live', 'blank', 'dealt', 'first', 'freed'],
   shot: ['kind', 'by', 'target', 'shell', 'damage'],
@@ -17,16 +24,29 @@ const EVENT_KEYS = {
   over: ['kind', 'winner'],
 };
 
+/** @type {(n: any) => boolean} */
 const isInt = (n) => Number.isInteger(n);
+/** @type {(o: any) => o is Record<string, any>} */
 const isObj = (o) => o !== null && typeof o === 'object' && !Array.isArray(o);
 
+/**
+ * @param {any} obj
+ * @param {string[]} allowed
+ * @param {string} where
+ * @param {string[]} out
+ */
 function extraKeys(obj, allowed, where, out) {
   if (!isObj(obj)) return;
   for (const k of Object.keys(obj)) if (!allowed.includes(k)) out.push(`${where} has a field the page does not know: ${k}.`);
 }
 
-/** Plain voice: no em-dashes and no contractions in any text shown to people. */
+/**
+ * Plain voice: no em-dashes and no contractions in any text shown to people.
+ * @param {any} text
+ * @param {string} where
+ */
 export function checkVoice(text, where) {
+  /** @type {string[]} */
   const out = [];
   if (typeof text !== 'string') return out;
   if (/[\u2014\u2013]/.test(text)) out.push(`${where} uses a dash: "${text}".`);
@@ -34,7 +54,9 @@ export function checkVoice(text, where) {
   return out;
 }
 
+/** @param {Unchecked<View>} v */
 export function checkView(v) {
+  /** @type {string[]} */
   const out = [];
   if (!isObj(v)) return ['The view is not an object.'];
   extraKeys(v, ['mode', 'stageLabel', 'seed', 'seats', 'tube', 'toMove', 'over', 'winner', 'loadNumber', 'legal', 'notation'], 'view', out);
@@ -43,7 +65,7 @@ export function checkView(v) {
   if (!isInt(v.seed) || v.seed < 0) out.push('view.seed is not a whole number.');
   if (!Array.isArray(v.seats) || v.seats.length !== 2) out.push('view.seats does not hold two seats.');
   else {
-    v.seats.forEach((s, i) => {
+    v.seats.forEach((/** @type {Unchecked<Seat>} */ s, i) => {
       const w = `view.seats[${i}]`;
       extraKeys(s, ['id', 'name', 'charges', 'max', 'faded', 'items', 'hand', 'restraint'], w, out);
       if (s.id !== SEATS[i]) out.push(`${w}.id is ${s.id}, expected ${SEATS[i]}.`);
@@ -61,6 +83,7 @@ export function checkView(v) {
       if (![null, 'cuffed', 'lost a turn'].includes(s.restraint)) out.push(`${w}.restraint is ${s.restraint}.`);
     });
   }
+  /** @type {Unchecked<Tube>} */
   const t = v.tube;
   if (!isObj(t)) out.push('view.tube is missing.');
   else {
@@ -71,7 +94,7 @@ export function checkView(v) {
     if (typeof t.sawed !== 'boolean') out.push('view.tube.sawed is not a boolean.');
     if (!Array.isArray(t.shells) || t.shells.length !== t.total) out.push('view.tube.shells does not match the total.');
     else {
-      t.shells.forEach((sh, i) => {
+      t.shells.forEach((/** @type {Unchecked<Shell>} */ sh, i) => {
         const w = `view.tube.shells[${i}]`;
         extraKeys(sh, ['offset', 'known', 'knownBy'], w, out);
         if (sh.offset !== i) out.push(`${w}.offset is ${sh.offset}.`);
@@ -93,7 +116,7 @@ export function checkView(v) {
   if (!Array.isArray(v.legal)) out.push('view.legal is not a list.');
   else {
     const ids = new Set();
-    v.legal.forEach((m, i) => {
+    v.legal.forEach((/** @type {Unchecked<Move>} */ m, i) => {
       const w = `view.legal[${i}]`;
       extraKeys(m, ['id', 'kind', 'label', 'item', 'target', 'slot', 'from'], w, out);
       if (typeof m.id !== 'string' || !m.id) out.push(`${w}.id is empty.`);
@@ -122,13 +145,17 @@ export function checkView(v) {
   return out;
 }
 
+/** @param {Unchecked<EngineEvent>} ev */
 export function checkEvent(ev) {
+  /** @type {string[]} */
   const out = [];
   if (!isObj(ev)) return ['An event is not an object.'];
-  const keys = EVENT_KEYS[ev.kind];
+  // Any value at all until the check on the next line.
+  const keys = EVENT_KEYS[/** @type {EngineEvent['kind']} */ (ev.kind)];
   if (!keys) return [`Unknown event kind ${ev.kind}.`];
   const w = `${ev.kind} event`;
   extraKeys(ev, keys, w, out);
+  /** @type {(v: any) => boolean} */
   const seat = (v) => SEATS.includes(v);
   switch (ev.kind) {
     case 'load':
@@ -173,8 +200,12 @@ export function checkEvent(ev) {
   return out;
 }
 
-/** A result of act() or advance(): {events, view}. */
+/**
+ * A result of act() or advance(): {events, view}.
+ * @param {Unchecked<Step>} res
+ */
 export function checkStep(res) {
+  /** @type {string[]} */
   const out = [];
   if (!isObj(res)) return ['The result is not an object.'];
   extraKeys(res, ['events', 'view'], 'result', out);
@@ -184,7 +215,12 @@ export function checkStep(res) {
   return out;
 }
 
+/**
+ * @param {Unchecked<Ranking>} r
+ * @param {View | null} [view]
+ */
 export function checkRanking(r, view = null) {
+  /** @type {string[]} */
   const out = [];
   if (!isObj(r)) return ['The ranking is not an object.'];
   extraKeys(r, ['mover', 'opponent', 'refused', 'moves', 'stopped', 'assumptions'], 'ranking', out);
@@ -196,7 +232,7 @@ export function checkRanking(r, view = null) {
   else {
     if (r.refused && r.moves.length) out.push('A refused ranking still lists moves.');
     if (!r.refused && !r.moves.length) out.push('ranking.moves is empty without a reason in refused.');
-    r.moves.forEach((m, i) => {
+    r.moves.forEach((/** @type {Unchecked<RankedMove>} */ m, i) => {
       const w = `ranking.moves[${i}]`;
       extraKeys(m, ['id', 'label', 'win', 'note'], w, out);
       if (typeof m.id !== 'string' || !m.id) out.push(`${w}.id is empty.`);

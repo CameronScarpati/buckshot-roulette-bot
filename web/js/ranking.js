@@ -6,6 +6,8 @@
 
 import { esc, pct, points } from './vocab.js';
 
+/** @import { Ranking } from '../types/bridge.d.ts' */
+
 /**
  * o.title, o.sub     heading and one line under it
  * o.limit            show at most this many moves
@@ -16,6 +18,19 @@ import { esc, pct, points } from './vocab.js';
  * o.next             tag on the first row before it is played (watch)
  * o.playedId         id of the move that was played: tagged Played
  * o.stale            the position changed since this answer
+ * @param {HTMLElement & { _timer?: number }} el
+ * @param {Ranking | null} r
+ * @param {object} [o]
+ * @param {string} [o.title]
+ * @param {string} [o.sub]
+ * @param {number} [o.limit]
+ * @param {string} [o.busy]
+ * @param {number} [o.busySince]
+ * @param {string} [o.empty]
+ * @param {'open' | 'closed' | 'none'} [o.assumptions]
+ * @param {string} [o.next]
+ * @param {string} [o.playedId]
+ * @param {boolean} [o.stale]
  */
 export function renderRanking(el, r, o = {}) {
   clearInterval(el._timer);
@@ -33,9 +48,9 @@ export function renderRanking(el, r, o = {}) {
       <div class="busy" role="status"><span class="spinner" aria-hidden="true"></span><span>${esc(o.busy)}</span>${timer}</div>
       <ol class="rank__list rank__list--ghost" aria-hidden="true">${'<li class="rank__item"><div class="rank__line"><span class="ghost-line"></span></div><div class="bar"><span class="bar__fill"></span></div></li>'.repeat(3)}</ol>`;
     if (o.busySince) {
-      const out = el.querySelector('.busy__time');
+      const out = /** @type {HTMLElement} */ (el.querySelector('.busy__time'));
       const tick = () => {
-        out.textContent = `${Math.floor((Date.now() - o.busySince) / 1000)} s`;
+        out.textContent = `${Math.floor((Date.now() - /** @type {number} */ (o.busySince)) / 1000)} s`;
       };
       tick();
       el._timer = setInterval(tick, 500);

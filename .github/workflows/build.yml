@@ -116,6 +116,21 @@ jobs:
       - name: Check the shell scripts
         run: shellcheck tools/*.sh
 
+  page:
+    # The page's JavaScript as it is served: likely mistakes, and the types its
+    # comments give. The commands are those printed in web/README.md, and they
+    # need no built engine.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Check for likely mistakes
+        run: npx --yes oxlint@1.99.0 -c web/.oxlintrc.json web
+      - name: Check types
+        run: npx --yes --package typescript@6.0.3 tsc -p web
+
   sanitizers:
     # Index arithmetic and a hand-rolled hash deserve a run under the address
     # and undefined behaviour sanitizers.

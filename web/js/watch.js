@@ -12,26 +12,34 @@ import * as session from './session.js';
 import { app, fillGameSelect, readRoundForm, syncGameNote, TYPING, wait, writeRoundForm } from './state.js';
 import { modelFromView, patchDnote, renderTable } from './table.js';
 
+/**
+ * @import { Ranking, RoundSettings, Shell, View } from '../types/bridge.d.ts'
+ * @import { ModeParts, ReplayHooks, RoundForm, RoundState, TableOptions } from '../types/page.d.ts'
+ */
+
 const SPEEDS = {
   slow: { gap: 2000, pace: 1000 },
   normal: { gap: 1100, pace: 650 },
   fast: { gap: 380, pace: 300 },
 };
 
+/** @param {ModeParts} parts */
 export function createWatch({ table, panel, openInAdvise }) {
   // The round row sits under the table, outside the panel.
-  const $ = (sel) => panel.querySelector(sel) ?? document.querySelector(sel);
-  const btnPlay = $('#w-play');
-  const btnStep = $('#w-step');
-  const spectator = $('#w-spectator');
-  const form = $('#w-form');
-  const btnReplay = $('#w-replay');
-  const btnAdvise = $('#w-to-advise');
+  /** @param {string} sel */
+  const $ = (sel) => /** @type {HTMLElement} */ (panel.querySelector(sel) ?? document.querySelector(sel));
+  const btnPlay = /** @type {HTMLButtonElement} */ ($('#w-play'));
+  const btnStep = /** @type {HTMLButtonElement} */ ($('#w-step'));
+  const spectator = /** @type {HTMLInputElement} */ ($('#w-spectator'));
+  const form = /** @type {RoundForm} */ ($('#w-form'));
+  const btnReplay = /** @type {HTMLButtonElement} */ ($('#w-replay'));
+  const btnAdvise = /** @type {HTMLButtonElement} */ ($('#w-to-advise'));
   const status = $('#w-status');
   const next = $('#w-next');
   const rankEl = $('#w-rank');
   const log = new Log($('#w-log'));
 
+  /** @type {RoundState & { ranking: Ranking | null, played: { ranking: Ranking, id: string } | null, rankBusy: boolean, playing: boolean, run: number }} */
   const st = {
     view: null,
     settings: null,
@@ -48,20 +56,26 @@ export function createWatch({ table, panel, openInAdvise }) {
     gen: 0,
   };
 
-  const speed = () => SPEEDS[panel.querySelector('input[name="w-speed"]:checked')?.value ?? 'normal'];
+  const speed = () => SPEEDS[/** @type {keyof typeof SPEEDS} */ (/** @type {HTMLInputElement | null} */ (panel.querySelector('input[name="w-speed"]:checked'))?.value ?? 'normal')];
+  /** @type {(gen: number) => () => boolean} */
   const alive = (gen) => () => gen === st.gen;
   const visible = () => app.mode === 'watch';
   const ctx = () => ({ human: false, rules: true, secrets: spectator.checked });
   const solverToMove = () => Boolean(st.view && !st.view.over && st.view.toMove === 'p1' && st.view.tube.total > 0);
 
-  /** What the reader may see: shells both seats know, or every shell a seat knows in spectator view. */
+  /**
+   * What the reader may see: shells both seats know, or every shell a seat knows in spectator view.
+   * @param {Shell} sh
+   */
   function canSee(sh) {
     if (spectator.checked) return sh.knownBy.length > 0;
     return sh.knownBy.includes('p1') && sh.knownBy.includes('p2');
   }
 
+  /** @returns {TableOptions} */
   function tableOptions() {
-    const v = st.view;
+    // render() asks for these only when there is a view.
+    const v = /** @type {View} */ (st.view);
     const secrets = spectator.checked;
     const read = readTube(v.tube, canSee, st.inv);
     const viewLabel = secrets ? 'Spectator view' : 'Public view';
@@ -173,6 +187,7 @@ export function createWatch({ table, panel, openInAdvise }) {
     syncControls();
   }
 
+  /** @type {(gen: number) => ReplayHooks} */
   const hooks = (gen) => ({
     onRestore: (done, total) => {
       if (gen !== st.gen) return;
@@ -181,7 +196,10 @@ export function createWatch({ table, panel, openInAdvise }) {
     },
   });
 
-  /** After a replay, check the engine gave back the round on screen. */
+  /**
+   * After a replay, check the engine gave back the round on screen.
+   * @param {View | null} view
+   */
   function checkRestored(view) {
     if (!view || !st.view) return;
     if (!session.sameView(view, st.view)) {
@@ -190,6 +208,7 @@ export function createWatch({ table, panel, openInAdvise }) {
     }
   }
 
+  /** @param {number} gen */
   async function fetchRank(gen) {
     if (!solverToMove() || app.mode !== 'watch') return;
     st.rankBusy = true;
@@ -203,7 +222,7 @@ export function createWatch({ table, panel, openInAdvise }) {
     } catch (err) {
       if (gen !== st.gen) return;
       st.ranking = null;
-      log.note(`The engine stopped while ranking: ${err?.message ?? err}`);
+      log.note(`The engine stopped while ranking: ${/** @type {Partial<Error> | null} */ (err)?.message ?? err}`);
       st.playing = false;
     } finally {
       if (gen === st.gen) {
@@ -227,7 +246,7 @@ export function createWatch({ table, panel, openInAdvise }) {
         if (gen !== st.gen) return;
         const best = st.ranking && !st.ranking.refused ? st.ranking.moves[0] : null;
         if (best) {
-          st.played = { ranking: st.ranking, id: best.id };
+          st.played = { ranking: /** @type {Ranking} */ (st.ranking), id: best.id };
           st.ranking = null;
           renderRank();
           res = await session.act('watch', best.id, null, hooks(gen));
@@ -260,7 +279,7 @@ export function createWatch({ table, panel, openInAdvise }) {
       await fetchRank(gen);
     } catch (err) {
       if (gen !== st.gen) return;
-      log.note(`The engine stopped: ${err?.message ?? err}`);
+      log.note(`The engine stopped: ${/** @type {Partial<Error> | null} */ (err)?.message ?? err}`);
       st.playing = false;
     } finally {
       if (gen === st.gen) {
@@ -287,6 +306,7 @@ export function createWatch({ table, panel, openInAdvise }) {
     }
   }
 
+  /** @param {boolean} on */
   function setPlaying(on) {
     if (on && (!st.view || st.view.over)) return;
     st.playing = on;
@@ -294,6 +314,7 @@ export function createWatch({ table, panel, openInAdvise }) {
     if (on) loop();
   }
 
+  /** @param {RoundSettings} settings */
   async function newRound(settings) {
     st.gen += 1;
     const gen = st.gen;
@@ -317,7 +338,7 @@ export function createWatch({ table, panel, openInAdvise }) {
       render();
     } catch (err) {
       if (gen !== st.gen) return;
-      log.note(`The engine could not deal the round: ${err?.message ?? err}`);
+      log.note(`The engine could not deal the round: ${/** @type {Partial<Error> | null} */ (err)?.message ?? err}`);
     } finally {
       if (gen === st.gen) {
         st.busy = false;
@@ -347,7 +368,7 @@ export function createWatch({ table, panel, openInAdvise }) {
   btnStep.addEventListener('click', () => step());
   btnReplay.addEventListener('click', replay);
   btnAdvise.addEventListener('click', () => {
-    if (solverToMove() && !st.busy && st.view.mode === 'don') openInAdvise?.(st.view.notation);
+    if (solverToMove() && !st.busy && /** @type {View} */ (st.view).mode === 'don') openInAdvise?.(/** @type {View} */ (st.view).notation);
   });
   spectator.addEventListener('change', () => {
     log.setContext(ctx());
@@ -363,9 +384,10 @@ export function createWatch({ table, panel, openInAdvise }) {
   syncControls();
 
   // P plays or pauses, S steps.
+  /** @type {(e: KeyboardEvent) => void} */
   const docKey = (e) => {
     if (app.mode !== 'watch' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
-    if (e.target.closest?.(TYPING)) return;
+    if (/** @type {Partial<Element>} */ (e.target).closest?.(TYPING)) return;
     const k = e.key.toLowerCase();
     if (k === 'p') {
       e.preventDefault();

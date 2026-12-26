@@ -611,6 +611,7 @@ seat, 380,991 at 3 and 1,811,191 at 4, the count it deals in Double or Nothing.
 | Sanitizers | The suite under the address and undefined behaviour sanitizers in CI |
 | WebAssembly | The engine compiled for the web page plays seeded rounds in every mode, replays each one exactly, and ranks written positions as the native advisor does, by `web/test/smoke.mjs` in CI |
 | Build | Four compiler and configuration combinations, with warnings as errors |
+| Static checks | clang-format and clang-tidy over the C++, ruff and mypy over the Python, shellcheck over the shell scripts, oxlint and the TypeScript compiler over the page's JavaScript, in CI |
 
 The differential test is the one that matters most. Two implementations of the same rules
 that share no code have to agree, and when they do not, one of them is wrong.

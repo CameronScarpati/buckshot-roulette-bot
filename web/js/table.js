@@ -5,27 +5,39 @@
 import { ITEMS, esc, listJoin } from './vocab.js';
 import { boltSvg, gunSvg, itemSvg, ui } from './icons.js';
 
-/** Attach the delegated listeners once. Each render swaps the handler. */
+/**
+ * @import { ItemToken, SeatId, Shell, View } from '../types/bridge.d.ts'
+ * @import { DealerNoteOptions, SpentShells, TableModel, TableOptions, TableRoot, TableSeat } from '../types/page.d.ts'
+ */
+
+/**
+ * Attach the delegated listeners once. Each render swaps the handler.
+ * @param {TableRoot} root
+ */
 export function mountTable(root) {
   root.addEventListener('click', (e) => {
-    const el = e.target.closest('[data-act]');
+    const el = /** @type {HTMLElement | null} */ (/** @type {Element} */ (e.target).closest('[data-act]'));
     if (!el || !root.contains(el)) return;
     if (el.matches('input, select')) return;
-    root._onAction?.(el.dataset.act, el.dataset, el, e);
+    root._onAction?.(/** @type {string} */ (el.dataset.act), el.dataset, el, e);
   });
   root.addEventListener('change', (e) => {
-    const el = e.target.closest('[data-act]');
+    const el = /** @type {HTMLElement | null} */ (/** @type {Element} */ (e.target).closest('[data-act]'));
     if (!el || !el.matches('input, select')) return;
-    root._onAction?.(el.dataset.act, el.dataset, el, e);
+    root._onAction?.(/** @type {string} */ (el.dataset.act), el.dataset, el, e);
   });
   root.addEventListener('keydown', (e) => {
     root._onKey?.(e);
   });
 }
 
-/** Turn a bridge View into the table model. */
+/**
+ * Turn a bridge View into the table model.
+ * @param {View} view
+ * @returns {TableModel}
+ */
 export function modelFromView(view) {
-  const byId = Object.fromEntries(view.seats.map((s) => [s.id, s]));
+  const byId = /** @type {Record<SeatId, TableSeat>} */ (/** @type {unknown} */ (Object.fromEntries(view.seats.map((s) => [s.id, s]))));
   return {
     info: [view.stageLabel, view.loadNumber ? `Load ${view.loadNumber}` : 'Not loaded', `Seed ${view.seed}`],
     seats: byId,
@@ -36,6 +48,10 @@ export function modelFromView(view) {
   };
 }
 
+/**
+ * @param {TableSeat} seat
+ * @param {string} label
+ */
 function readout(seat, label) {
   const bolts = [];
   for (let i = 1; i <= seat.max; i += 1) {
@@ -52,6 +68,12 @@ function readout(seat, label) {
     </div>`;
 }
 
+/**
+ * @param {string} act
+ * @param {SeatId | ''} seatId
+ * @param {number} value
+ * @param {string} label
+ */
 function stepper(act, seatId, value, label) {
   const seatAttr = seatId ? ` data-seat="${seatId}"` : '';
   return `
@@ -62,8 +84,15 @@ function stepper(act, seatId, value, label) {
     </span>`;
 }
 
+/**
+ * @param {SeatId} seatId
+ * @param {number} i
+ * @param {ItemToken | null} token
+ * @param {TableOptions} o
+ */
 function slotHtml(seatId, i, token, o) {
-  const it = token ? ITEMS[token] : null;
+  // null for an empty slot, and nothing below reads it for one.
+  const it = /** @type {typeof ITEMS[ItemToken]} */ (token ? ITEMS[token] : null);
   const name = o.names[seatId];
   const inner = token
     ? `<span class="slot__icon">${itemSvg(token)}</span><span class="slot__label">${esc(it.short)}</span>`
@@ -88,10 +117,13 @@ function slotHtml(seatId, i, token, o) {
   return `<div class="slot" role="img" aria-label="${esc(it.name)}" title="${esc(it.name)}: ${esc(it.does)}">${inner}</div>`;
 }
 
-/** The note on the Dealer's side: its last action and the rule behind it. */
-/** The spent shells of this load. Entries are 'live', 'blank' or 'unknown', with ' inverted' when the Inverter flipped the shell first. */
+/**
+ * The spent shells of this load. Entries are 'live', 'blank' or 'unknown', with ' inverted' when the Inverter flipped the shell first.
+ * @param {SpentShells} list
+ */
 function spentHtml(list) {
   const kinds = list.map((k) => k.split(' ')[0]);
+  /** @type {(k: string) => number} */
   const count = (k) => kinds.filter((x) => x === k).length;
   const flipped = list.filter((k) => k.endsWith(' inverted')).length;
   const label = [
@@ -113,6 +145,10 @@ function spentHtml(list) {
        </div>`;
 }
 
+/**
+ * The note on the Dealer's side: its last action and the rule behind it.
+ * @param {DealerNoteOptions | null} [d]
+ */
 export function dnoteHtml(d) {
   if (!d) return '';
   const last = d.last || 'The Dealer has not acted yet this round.';
@@ -124,7 +160,11 @@ export function dnoteHtml(d) {
     </div>`;
 }
 
-/** Update the Dealer's note in place while events play, without a full render. */
+/**
+ * Update the Dealer's note in place while events play, without a full render.
+ * @param {TableRoot} root
+ * @param {DealerNoteOptions} d
+ */
 export function patchDnote(root, d) {
   const el = root.querySelector('.dnote');
   if (!el) return;
@@ -134,6 +174,11 @@ export function patchDnote(root, d) {
   if (next) el.replaceWith(next);
 }
 
+/**
+ * @param {SeatId} seatId
+ * @param {TableModel} m
+ * @param {TableOptions} o
+ */
 function seatHtml(seatId, m, o) {
   const s = m.seats[seatId];
   const name = o.names[seatId];
@@ -174,7 +219,7 @@ function seatHtml(seatId, m, o) {
     : '';
 
   const items = s.items.map((t, i) => slotHtml(seatId, i, t, o));
-  const held = s.items.filter(Boolean).map((t) => ITEMS[t].name);
+  const held = /** @type {ItemToken[]} */ (s.items.filter(Boolean)).map((t) => ITEMS[t].name);
   const trayLabel = `${name}'s tray: ${held.length ? listJoin(held) : 'empty'}`;
   const note = seatId === 'p2' ? dnoteHtml(o.dnote) : '';
   return `
@@ -196,6 +241,10 @@ function seatHtml(seatId, m, o) {
     </section>`;
 }
 
+/**
+ * @param {Shell} sh
+ * @param {TableOptions} o
+ */
 function shellHtml(sh, o) {
   const r = o.reveal(sh);
   const kind = r.kind ?? 'unknown';
@@ -221,6 +270,7 @@ function shellHtml(sh, o) {
   return `<li class="${cls}" aria-label="${esc(label)}">${body}</li>`;
 }
 
+/** @param {TableOptions['chance']} c */
 function chanceHtml(c) {
   if (!c || c.text === null || c.text === undefined) return '';
   return `
@@ -232,6 +282,10 @@ function chanceHtml(c) {
     </span>`;
 }
 
+/**
+ * @param {TableModel} m
+ * @param {TableOptions} o
+ */
 function centreHtml(m, o) {
   const t = m.tube;
   const lifted = o.selected?.kind === 'gun';
@@ -280,7 +334,7 @@ function centreHtml(m, o) {
   const selection = o.selectionBar
     ? `<div class="selbar" role="status">
          <span class="selbar__text">${o.selectionBar}</span>
-         <button type="button" class="btn btn--ghost btn--small" data-act="cancel" data-key="cancel" aria-keyshortcuts="Escape">Put ${ITEMS[o.selected?.token]?.plural ? 'them' : 'it'} back</button>
+         <button type="button" class="btn btn--ghost btn--small" data-act="cancel" data-key="cancel" aria-keyshortcuts="Escape">Put ${ITEMS[/** @type {ItemToken} */ (o.selected?.token)]?.plural ? 'them' : 'it'} back</button>
        </div>`
     : '';
   const overlay = o.overlay
@@ -324,15 +378,22 @@ function centreHtml(m, o) {
  * o.dnote       {last, why, showWhy} the note on the Dealer's side, or null
  * o.edit        position editor state (advise) or null
  * o.playSeat    seat whose tray is clickable (play), o.slotEnabled(i)
- * o.selected    {kind:'gun'} | {kind:'slot', slot}
+ * o.selected    {kind:'gun'} | {kind:'slot', slot, token}
  * o.targets     {p1:[{id,label,key?}], p2:[...]} target buttons on the plates
  * o.stealSlots  {p2: {slotIndex: {id,label,key?}}}
  * o.gunButton   whether the shotgun is a button
+ * o.spent       the spent shells of this load, drawn after the shells in the tube
+ * o.selectionBar, o.note, o.legend
+ *               one line under the shells, as HTML: the first of the three
+ *               that is given
  * o.overlay     {title, text, actions:[{act,label,primary}]} at round end
  * o.onAction(act, data, el, event), o.onKey(event)
+ * @param {TableRoot} root
+ * @param {TableModel} m
+ * @param {TableOptions} o
  */
 export function renderTable(root, m, o) {
-  const active = document.activeElement;
+  const active = /** @type {HTMLElement | null} */ (document.activeElement);
   const key = active && root.contains(active) ? active.dataset.key : null;
   root._onAction = o.onAction ?? null;
   root._onKey = o.onKey ?? null;
@@ -343,14 +404,18 @@ export function renderTable(root, m, o) {
     ${centreHtml(m, o)}
     ${seatHtml('p1', m, o)}`;
   if (key) {
-    const again = root.querySelector(`[data-key="${CSS.escape(key)}"]`);
+    const again = /** @type {HTMLButtonElement | null} */ (root.querySelector(`[data-key="${CSS.escape(key)}"]`));
     if (again && !again.disabled) again.focus({ preventScroll: true });
   }
 }
 
-/** Focus the first element matching a selector inside the table. */
+/**
+ * Focus the first element matching a selector inside the table.
+ * @param {TableRoot} root
+ * @param {string} selector
+ */
 export function focusIn(root, selector) {
-  const el = root.querySelector(selector);
+  const el = /** @type {HTMLElement | null} */ (root.querySelector(selector));
   if (el) el.focus({ preventScroll: true });
   return el;
 }

@@ -124,6 +124,9 @@ export function enterBrowser(answer) {
     /** Press a key with `target` holding the focus. */
     async press(key, target = field('body')) {
       const event = { key, target, preventDefault() {} };
+      // A browser calls only the listeners present when the key goes down. The
+      // copy keeps out one that a handler adds, which would join this list.
+      // oxlint-disable-next-line unicorn/no-useless-spread
       for (const handler of [...(document.on.keydown ?? [])]) handler(event);
       await settle();
     },

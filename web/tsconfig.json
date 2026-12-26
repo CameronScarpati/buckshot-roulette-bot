@@ -1,0 +1,27 @@
+{
+  "compilerOptions": {
+    "checkJs": true,
+    "noEmit": true,
+    "target": "ES2023",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": [],
+    "strict": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "allowUnreachableCode": false,
+    // noUncheckedIndexedAccess is off, so a read past the end of a list is not
+    // found. It would also refuse the many reads whose index a loop, a length
+    // check or a matched pattern has already settled.
+
+    // Imports add no file to the check, so a build copied to js/engine.mjs is
+    // left alone and its import matches types/engine.d.ts with or without it.
+    "noResolve": true
+  },
+  "include": ["js", "types"],
+  "exclude": ["js/engine.mjs"]
+}

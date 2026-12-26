@@ -10,6 +10,11 @@ import { app, reducedMotion } from './state.js';
 import { focusIn, renderTable } from './table.js';
 import { ITEMS, ITEM_TOKENS, esc } from './vocab.js';
 
+/**
+ * @import { ItemToken, Opponent, Ranking, SeatId, ShellKind } from '../types/bridge.d.ts'
+ * @import { ModeParts, Position, TableAction, TableModel, TableSeat } from '../types/page.d.ts'
+ */
+
 const DEFAULT = 'p1=2/4[mg,saw] p2=4/4[beer,cuff] tube=2L3B turn=p1';
 
 const EXAMPLES = [
@@ -26,23 +31,34 @@ const EXAMPLES = [
 const BLOCK_DEALER =
   'The Dealer is to move and follows its script, so it has no choice to rank. Choose the solver as the opponent, or give the turn to you.';
 
+/**
+ * The form of the shell dialog.
+ * @typedef {HTMLFormElement & { readonly elements: HTMLFormControlsCollection & { kind: RadioNodeList, seenP1: HTMLInputElement, seenP2: HTMLInputElement } }} ShellForm
+ */
+
+/** @typedef {HTMLElement & { _t?: number }} CopyStatus */
+
+/** @param {Pick<ModeParts, 'table' | 'panel'>} parts */
 export function createAdvise({ table, panel }) {
-  const $ = (sel) => panel.querySelector(sel);
-  const paste = $('#a-paste');
+  /** @param {string} sel */
+  const $ = (sel) => /** @type {HTMLElement} */ (panel.querySelector(sel));
+  const paste = /** @type {HTMLTextAreaElement} */ ($('#a-paste'));
   const pasteErr = $('#a-paste-errors');
   const pasteNotes = $('#a-paste-notes');
   const notationOut = $('#a-notation');
   const commandOut = $('#a-command');
+  /** @type {{ notation: CopyStatus, command: CopyStatus }} */
   const copyStatus = { notation: $('#a-copied'), command: $('#a-copied-cmd') };
   const problems = $('#a-problems');
-  const btnAsk = $('#a-ask');
+  const btnAsk = /** @type {HTMLButtonElement} */ ($('#a-ask'));
   const askWhy = $('#a-ask-why');
   const warn = $('#a-reload-warn');
   const answerEl = $('#a-answer');
   const examples = $('#a-examples');
-  const dlgItem = document.getElementById('dlg-item');
-  const dlgShell = document.getElementById('dlg-shell');
+  const dlgItem = /** @type {HTMLDialogElement} */ (document.getElementById('dlg-item'));
+  const dlgShell = /** @type {HTMLDialogElement} */ (document.getElementById('dlg-shell'));
 
+  /** @type {{ pos: Position, answer: Ranking | null, answeredFor: string | null, busy: boolean, busySince: number, gen: number, editSlot: { seatId: SeatId, slot: number } | null, editShell: number | null }} */
   const st = {
     pos: parseNotation(DEFAULT).pos,
     answer: null,
@@ -54,8 +70,8 @@ export function createAdvise({ table, panel }) {
     editShell: null,
   };
 
-  const opponent = () => panel.querySelector('input[name="a-opp"]:checked')?.value ?? 'dealer';
-  const reloads = () => Number(panel.querySelector('input[name="a-reloads"]:checked')?.value ?? 0);
+  const opponent = () => /** @type {Opponent} */ (/** @type {HTMLInputElement | null} */ (panel.querySelector('input[name="a-opp"]:checked'))?.value ?? 'dealer');
+  const reloads = () => Number(/** @type {HTMLInputElement | null} */ (panel.querySelector('input[name="a-reloads"]:checked'))?.value ?? 0);
   const names = () => ({ p1: 'You', p2: opponent() === 'dealer' ? 'Dealer' : 'Opponent' });
   const marks = () => ({ p1: 'Y', p2: opponent() === 'dealer' ? 'D' : 'O' });
   const total = () => st.pos.live + st.pos.blank;
@@ -63,8 +79,12 @@ export function createAdvise({ table, panel }) {
   const command = () => formatCommand(notation(), { opponent: opponent(), reloads: reloads() });
   const askKey = () => `${notation()}|${opponent()}|${reloads()}`;
 
+  /**
+   * @param {string} name
+   * @param {string} value
+   */
   function setRadio(name, value) {
-    const el = panel.querySelector(`input[name="${name}"][value="${value}"]`);
+    const el = /** @type {HTMLInputElement | null} */ (panel.querySelector(`input[name="${name}"][value="${value}"]`));
     if (el) el.checked = true;
   }
 
@@ -77,18 +97,23 @@ export function createAdvise({ table, panel }) {
     return '';
   }
 
-  /** The position as a table model. */
+  /**
+   * The position as a table model.
+   * @returns {TableModel}
+   */
   function model() {
     const p = st.pos;
+    /** @type {(id: SeatId, i: 0 | 1) => TableSeat} */
     const seat = (id, i) => {
       const s = p.seats[i];
       const restraint = p.cuffed === id ? 'cuffed' : p.skipped === id ? 'lost a turn' : null;
       return { id, name: names()[id], charges: s.charges, max: s.max, faded: 0, items: s.items, restraint };
     };
+    /** @type {TableModel['tube']['shells']} */
     const shells = [];
     for (let off = 0; off < total(); off += 1) {
-      const by = ['p1', 'p2'].filter((s) => p.known[s][off]);
-      const known = by.length ? p.known[by[0]][off] : null;
+      const by = /** @type {SeatId[]} */ (['p1', 'p2']).filter((s) => p.known[s][off]);
+      const known = by.length ? /** @type {ShellKind} */ (p.known[by[0]][off]) : null;
       shells.push({ offset: off, known, knownBy: by });
     }
     return {
@@ -142,7 +167,7 @@ export function createAdvise({ table, panel }) {
     const why = blocker();
     btnAsk.disabled = st.busy || Boolean(why);
     btnAsk.setAttribute('aria-busy', String(st.busy));
-    btnAsk.querySelector('.btn__label').textContent = st.busy ? 'Working' : 'Ask for the odds';
+    /** @type {HTMLElement} */ (btnAsk.querySelector('.btn__label')).textContent = st.busy ? 'Working' : 'Ask for the odds';
     askWhy.textContent = why;
     askWhy.hidden = !why;
     warn.hidden = reloads() === 0;
@@ -178,16 +203,22 @@ export function createAdvise({ table, panel }) {
     renderSide();
   }
 
+  /**
+   * @param {number} n
+   * @param {number} lo
+   * @param {number} hi
+   */
   function clamp(n, lo, hi) {
     return Math.max(lo, Math.min(hi, n));
   }
 
   function trimKnown() {
-    for (const s of ['p1', 'p2']) {
-      for (const off of Object.keys(st.pos.known[s])) if (Number(off) >= total()) delete st.pos.known[s][off];
+    for (const s of /** @type {SeatId[]} */ (['p1', 'p2'])) {
+      for (const off of Object.keys(st.pos.known[s])) if (Number(off) >= total()) delete /** @type {Record<string, unknown>} */ (st.pos.known[s])[off];
     }
   }
 
+  /** @type {TableAction} */
   function onAction(act, data, el) {
     const p = st.pos;
     const seat = data.seat === 'p2' ? p.seats[1] : p.seats[0];
@@ -220,27 +251,27 @@ export function createAdvise({ table, panel }) {
         if (total() < 8) p.blank += 1;
         break;
       case 'restraint': {
-        const id = data.seat;
+        const id = /** @type {SeatId} */ (data.seat);
         if (p.cuffed === id) p.cuffed = null;
         if (p.skipped === id) p.skipped = null;
-        if (el.value === 'cuffed') p.cuffed = id;
-        if (el.value === 'skipped') p.skipped = id;
+        if (/** @type {HTMLSelectElement} */ (el).value === 'cuffed') p.cuffed = id;
+        if (/** @type {HTMLSelectElement} */ (el).value === 'skipped') p.skipped = id;
         break;
       }
       case 'sawed':
-        p.sawed = el.checked;
+        p.sawed = /** @type {HTMLInputElement} */ (el).checked;
         break;
       case 'inverted':
-        p.inverted = el.checked;
+        p.inverted = /** @type {HTMLInputElement} */ (el).checked;
         break;
       case 'restraintused':
-        p.restraintUsed = el.checked;
+        p.restraintUsed = /** @type {HTMLInputElement} */ (el).checked;
         break;
       case 'turn':
-        p.turn = el.value === 'p2' ? 'p2' : 'p1';
+        p.turn = /** @type {HTMLInputElement} */ (el).value === 'p2' ? 'p2' : 'p1';
         break;
       case 'edit-slot':
-        openItemDialog(data.seat, Number(data.slot));
+        openItemDialog(/** @type {SeatId} */ (data.seat), Number(data.slot));
         return;
       case 'edit-shell':
         openShellDialog(Number(data.offset));
@@ -252,19 +283,23 @@ export function createAdvise({ table, panel }) {
   }
 
   // Item dialog: nine items and "Empty the slot".
+  /**
+   * @param {SeatId} seatId
+   * @param {number} slot
+   */
   function openItemDialog(seatId, slot) {
     st.editSlot = { seatId, slot };
     const current = st.pos.seats[seatId === 'p2' ? 1 : 0].items[slot];
-    dlgItem.querySelector('.dlg__title').textContent = `${names()[seatId]}, slot ${slot + 1}`;
-    const grid = dlgItem.querySelector('.dlg__items');
+    /** @type {HTMLElement} */ (dlgItem.querySelector('.dlg__title')).textContent = `${names()[seatId]}, slot ${slot + 1}`;
+    const grid = /** @type {HTMLElement} */ (dlgItem.querySelector('.dlg__items'));
     grid.innerHTML = ITEM_TOKENS.map(
       (t) => `<button type="submit" value="${t}" class="pick${t === current ? ' is-current' : ''}" aria-pressed="${t === current}">
         <span class="pick__icon">${itemSvg(t)}</span><span class="pick__name">${esc(ITEMS[t].name)}</span><span class="pick__does">${esc(ITEMS[t].does)}</span></button>`,
     ).join('');
-    dlgItem.querySelector('[value="none"]').disabled = !current;
+    /** @type {HTMLButtonElement} */ (dlgItem.querySelector('[value="none"]')).disabled = !current;
     dlgItem.returnValue = '';
     dlgItem.showModal();
-    (grid.querySelector('.is-current') ?? grid.querySelector('button'))?.focus();
+    /** @type {HTMLButtonElement | null} */ (grid.querySelector('.is-current') ?? grid.querySelector('button'))?.focus();
   }
 
   dlgItem.addEventListener('close', () => {
@@ -277,7 +312,7 @@ export function createAdvise({ table, panel }) {
       // A written position lists a seat's items in order, so the tray keeps
       // them packed from slot 1, as the engine reads them.
       const seat = st.pos.seats[e.seatId === 'p2' ? 1 : 0];
-      seat.items[e.slot] = v === 'none' ? null : v;
+      seat.items[e.slot] = v === 'none' ? null : /** @type {ItemToken} */ (v);
       const before = seat.items.slice(0, e.slot).filter(Boolean).length;
       seat.items = packTray(seat.items);
       at = v === 'none' ? Math.min(e.slot, seat.items.filter(Boolean).length) : before;
@@ -287,39 +322,40 @@ export function createAdvise({ table, panel }) {
   });
 
   // Shell dialog: unknown, live or blank, and which seats have seen it.
+  /** @param {number} off */
   function openShellDialog(off) {
     st.editShell = off;
     const p = st.pos;
     const kind = p.known.p1[off] ?? p.known.p2[off] ?? 'unknown';
-    dlgShell.querySelector('.dlg__title').textContent = off === 0 ? 'Shell 1, the chamber' : `Shell ${off + 1}`;
-    const f = dlgShell.querySelector('form');
+    /** @type {HTMLElement} */ (dlgShell.querySelector('.dlg__title')).textContent = off === 0 ? 'Shell 1, the chamber' : `Shell ${off + 1}`;
+    const f = /** @type {ShellForm} */ (dlgShell.querySelector('form'));
     f.elements.kind.value = kind;
     f.elements.seenP1.checked = Boolean(p.known.p1[off]);
     f.elements.seenP2.checked = Boolean(p.known.p2[off]);
-    dlgShell.querySelector('[data-name="p1"]').textContent = names().p1;
-    dlgShell.querySelector('[data-name="p2"]').textContent = names().p2 === 'Dealer' ? 'The Dealer' : 'The opponent';
+    /** @type {HTMLElement} */ (dlgShell.querySelector('[data-name="p1"]')).textContent = names().p1;
+    /** @type {HTMLElement} */ (dlgShell.querySelector('[data-name="p2"]')).textContent = names().p2 === 'Dealer' ? 'The Dealer' : 'The opponent';
     syncShellDialog();
     dlgShell.returnValue = '';
     dlgShell.showModal();
-    f.querySelector(`input[name="kind"][value="${kind}"]`)?.focus();
+    /** @type {HTMLInputElement | null} */ (f.querySelector(`input[name="kind"][value="${kind}"]`))?.focus();
   }
 
   function syncShellDialog() {
-    const f = dlgShell.querySelector('form');
+    const f = /** @type {ShellForm} */ (dlgShell.querySelector('form'));
     const unknown = f.elements.kind.value === 'unknown';
     f.elements.seenP1.disabled = unknown;
     f.elements.seenP2.disabled = unknown;
-    dlgShell.querySelector('.dlg__seen').classList.toggle('is-off', unknown);
+    /** @type {HTMLElement} */ (dlgShell.querySelector('.dlg__seen')).classList.toggle('is-off', unknown);
   }
-  dlgShell.querySelector('form').addEventListener('change', syncShellDialog);
+  /** @type {ShellForm} */ (dlgShell.querySelector('form')).addEventListener('change', syncShellDialog);
 
   dlgShell.addEventListener('close', () => {
     const off = st.editShell;
     st.editShell = null;
     if (off === null) return;
     if (dlgShell.returnValue === 'save') {
-      const f = dlgShell.querySelector('form');
-      const kind = f.elements.kind.value;
+      const f = /** @type {ShellForm} */ (dlgShell.querySelector('form'));
+      const kind = /** @type {ShellKind | 'unknown'} */ (f.elements.kind.value);
       const p = st.pos;
       delete p.known.p1[off];
       delete p.known.p2[off];
@@ -337,11 +373,17 @@ export function createAdvise({ table, panel }) {
 
   // Paste: a position, or a whole advisor command line. Every error found is
   // listed; nothing is filled until the text reads cleanly.
+  /**
+   * @param {HTMLElement} el
+   * @param {string} title
+   * @param {string[]} list
+   */
   function showList(el, title, list) {
     el.hidden = list.length === 0;
     el.innerHTML = list.length ? `<p class="errors__title">${esc(title)}</p><ul>${list.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
   }
 
+  /** @param {string} text */
   function fillFrom(text) {
     const r = readPaste(text);
     const errors = [...r.errors];
@@ -372,7 +414,7 @@ export function createAdvise({ table, panel }) {
   paste.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      $('#a-paste-form').requestSubmit();
+      /** @type {HTMLFormElement} */ ($('#a-paste-form')).requestSubmit();
     }
   });
 
@@ -380,12 +422,16 @@ export function createAdvise({ table, panel }) {
     (x, i) => `<li><button type="button" class="linkish" data-ex="${i}">${esc(x.label)}</button><code>${esc(x.text)}</code></li>`,
   ).join('');
   examples.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-ex]');
+    const b = /** @type {HTMLElement | null} */ (/** @type {Element} */ (e.target).closest('[data-ex]'));
     if (!b) return;
     fillFrom(EXAMPLES[Number(b.dataset.ex)].text);
   });
 
   // Copy.
+  /**
+   * @param {string} text
+   * @param {'notation' | 'command'} what
+   */
   async function copy(text, what) {
     let ok = false;
     try {
@@ -415,7 +461,7 @@ export function createAdvise({ table, panel }) {
   $('#a-copy-command').addEventListener('click', () => copy(command(), 'command'));
 
   panel.addEventListener('change', (e) => {
-    if (e.target.matches('input[name="a-opp"], input[name="a-reloads"]')) render();
+    if (/** @type {Element} */ (e.target).matches('input[name="a-opp"], input[name="a-reloads"]')) render();
   });
 
   async function ask() {
@@ -433,7 +479,7 @@ export function createAdvise({ table, panel }) {
       st.answeredFor = key;
     } catch (err) {
       if (gen !== st.gen) return;
-      st.answer = { mover: st.pos.turn, opponent: opponent(), moves: [], stopped: null, assumptions: [], refused: `The engine stopped: ${err?.message ?? err}` };
+      st.answer = { mover: st.pos.turn, opponent: opponent(), moves: [], stopped: null, assumptions: [], refused: `The engine stopped: ${/** @type {Partial<Error> | null} */ (err)?.message ?? err}` };
       st.answeredFor = key;
     } finally {
       if (gen === st.gen) {
@@ -453,7 +499,7 @@ export function createAdvise({ table, panel }) {
   // Ctrl+Enter or Cmd+Enter asks from anywhere in Advise.
   document.addEventListener('keydown', (e) => {
     if (app.mode !== 'advise' || e.key !== 'Enter' || !(e.ctrlKey || e.metaKey)) return;
-    if (e.target.closest?.('dialog')) return;
+    if (/** @type {Partial<Element>} */ (e.target).closest?.('dialog')) return;
     e.preventDefault();
     ask();
   });
@@ -463,7 +509,10 @@ export function createAdvise({ table, panel }) {
       render();
     },
     leave() {},
-    /** Fill the editor with a written position from a round, against the Dealer's script. */
+    /**
+     * Fill the editor with a written position from a round, against the Dealer's script.
+     * @param {string} text
+     */
     open(text) {
       setRadio('a-opp', 'dealer');
       setRadio('a-reloads', '0');

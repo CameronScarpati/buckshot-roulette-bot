@@ -1,0 +1,24 @@
+{
+  // Without denyWarnings the linter exits 0 on a warning.
+  "options": { "denyWarnings": true, "reportUnusedDisableDirectives": "error" },
+  "env": { "browser": true },
+  // Written by the build, and here only once it is copied next to the page.
+  "ignorePatterns": ["js/engine.mjs"],
+  "categories": { "correctness": "error" },
+  "overrides": [
+    {
+      "files": ["test/**"],
+      "env": { "browser": false, "node": true },
+      // browser.mjs puts a stand-in document in place; smoke.mjs uses it.
+      "globals": { "document": "readonly" },
+      "rules": {
+        // tsc does not read the tests, so undefined names are looked for here.
+        "no-undef": "error",
+        // The tests match texts that may be null, such as ranking.refused. A
+        // regular expression answers false for null and the failure is
+        // counted; startsWith would throw and end the run.
+        "unicorn/prefer-string-starts-ends-with": "off"
+      }
+    }
+  ]
+}

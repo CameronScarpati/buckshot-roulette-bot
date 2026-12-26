@@ -4,30 +4,48 @@
 import { ITEMS, esc, listJoin } from './vocab.js';
 
 /**
+ * @import { EngineEvent, ItemEvent, ItemToken, SeatId } from '../types/bridge.d.ts'
+ * @import { DealerNote, EventFields, LogContext, LogEvent } from '../types/page.d.ts'
+ */
+
+/**
  * ctx.human    true in play mode (seat 1 is "you")
  * ctx.rules    show the Dealer's rule text
  * ctx.secrets  show what each seat learned privately
+ * @param {LogContext} ctx
  */
 function words(ctx) {
   const you = ctx.human;
+  /** @type {(s: SeatId) => string} */
   const subj = (s) => (s === 'p1' ? (you ? 'You' : 'The solver') : 'The Dealer');
+  /** @type {(s: SeatId) => string} */
   const obj = (s) => (s === 'p1' ? (you ? 'you' : 'the solver') : 'the Dealer');
+  /** @type {(s: SeatId) => boolean} */
   const plural = (s) => s === 'p1' && you;
+  /** @type {(s: SeatId, base: string, third?: string) => string} */
   const verb = (s, base, third) => (plural(s) ? base : third ?? `${base}s`);
+  /** @type {(s: SeatId) => string} */
   const self = (s) => (plural(s) ? 'yourself' : 'itself');
+  /** @type {(s: SeatId) => string} */
   const tag = (s) => (s === 'p1' ? (you ? 'You' : 'Solver') : 'Dealer');
   return { subj, obj, plural, verb, self, tag };
 }
 
+/** @param {number} n */
 function charges(n) {
   return `${n} charge${n === 1 ? '' : 's'}`;
 }
 
+/** @param {ItemToken[]} list */
 function itemNames(list) {
   return listJoin(list.map((t) => ITEMS[t]?.name ?? t));
 }
 
-/** The sentence after "X uses the Item." */
+/**
+ * The sentence after "X uses the Item."
+ * @param {ItemEvent} ev
+ * @param {LogContext} ctx
+ */
 function itemResult(ev, ctx) {
   const w = words(ctx);
   // In Watch the reader is a spectator: private results show only through
@@ -40,13 +58,18 @@ function itemResult(ev, ctx) {
   return ev.text ?? '';
 }
 
-/** Describe one event. Returns {who, cls, html} or null to skip it. */
+/**
+ * Describe one event. Returns {who, cls, html} or null to skip it.
+ * @param {LogEvent} ev
+ * @param {LogContext} ctx
+ * @param {number} loadNo
+ */
 export function describe(ev, ctx, loadNo) {
   const w = words(ctx);
   switch (ev.kind) {
     case 'load': {
       const parts = [`${ev.live} live and ${ev.blank} blank shell${ev.live + ev.blank === 1 ? '' : 's'} go in, in an order nobody sees.`];
-      for (const s of ['p1', 'p2']) {
+      for (const s of /** @type {SeatId[]} */ (['p1', 'p2'])) {
         const got = ev.dealt?.[s] ?? [];
         if (got.length) parts.push(`${w.subj(s)} ${w.verb(s, 'get')} ${itemNames(got)}.`);
       }
@@ -96,7 +119,11 @@ export function describe(ev, ctx, loadNo) {
   }
 }
 
-/** Short sentence for the stamp that appears on the table. */
+/**
+ * Short sentence for the stamp that appears on the table.
+ * @param {EngineEvent} ev
+ * @param {LogContext} ctx
+ */
 export function stampText(ev, ctx) {
   const w = words(ctx);
   if (ev.kind === 'shot') {
@@ -110,7 +137,11 @@ export function stampText(ev, ctx) {
   return '';
 }
 
-/** The Dealer's last action in a few words, for the note on the table. */
+/**
+ * The Dealer's last action in a few words, for the note on the table.
+ * @param {EngineEvent} ev
+ * @param {LogContext} ctx
+ */
 export function dealerLine(ev, ctx) {
   const w = words(ctx);
   if (ev.kind === 'shot') {
@@ -130,11 +161,16 @@ export function dealerLine(ev, ctx) {
  * shows an action without its rule while the action plays. Adrenaline and the
  * item it took read as one action. An Adrenaline that takes an item names the
  * seat it takes from; one used alone names none.
+ * @param {DealerNote | null} note
+ * @param {EngineEvent} ev
+ * @param {LogContext} ctx
+ * @param {string | null} [why]
+ * @returns {DealerNote}
  */
 export function nextDealerNote(note, ev, ctx, why = null) {
   const cur = note ?? { last: '', why: '', adr: false };
   if (ev.kind === 'rule') return { ...cur, why: ev.text };
-  const by = ev.kind === 'skip' ? ev.seat : ev.by;
+  const by = ev.kind === 'skip' ? ev.seat : /** @type {EventFields} */ (ev).by;
   if (by !== 'p2' || !['shot', 'item', 'skip'].includes(ev.kind)) return cur;
   if (ev.kind === 'skip') return { last: dealerLine(ev, ctx), why: 'It was handcuffed, so it loses this turn.', adr: false };
   let last = dealerLine(ev, ctx);
@@ -146,12 +182,16 @@ export function nextDealerNote(note, ev, ctx, why = null) {
 }
 
 export class Log {
+  /** @param {HTMLElement} listEl */
   constructor(listEl) {
     this.el = listEl;
+    /** @type {LogEvent[]} */
     this.events = [];
+    /** @type {LogContext} */
     this.ctx = { human: false, rules: true, secrets: false };
   }
 
+  /** @param {LogContext} ctx */
   setContext(ctx) {
     this.ctx = { ...this.ctx, ...ctx };
     this.rebuild();
@@ -162,12 +202,14 @@ export class Log {
     this.el.innerHTML = '';
   }
 
+  /** @param {LogEvent} ev */
   push(ev) {
     this.events.push(ev);
     this.append(ev, this.loadCount());
     this.scroll();
   }
 
+  /** @param {string} text */
   note(text) {
     this.push({ kind: 'note', text });
   }
@@ -176,6 +218,10 @@ export class Log {
     return this.events.filter((e) => e.kind === 'load').length;
   }
 
+  /**
+   * @param {LogEvent} ev
+   * @param {number} loadNo
+   */
   append(ev, loadNo) {
     if (ev.kind === 'rule') {
       if (!this.ctx.rules) return;

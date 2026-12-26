@@ -9,14 +9,25 @@
 import { flip } from './vocab.js';
 
 /**
+ * @import { EngineEvent, SeatId, Shell, ShellKind } from '../types/bridge.d.ts'
+ * @import { Knowing, Position, TubeCounts } from '../types/page.d.ts'
+ */
+
+/** @typedef {{ offset: number, kind: ShellKind | null, how: Knowing }} ReadShell */
+
+/**
  * tube      the view's tube
  * canSee    (shell) => whether this reader has seen the shell
  * inverted  whether the chamber was flipped since it was loaded
- * Returns { shells: [{offset, kind, how: 'seen'|'deduced'|null, by}], chance, remLive, remBlank }
+ * Returns { shells: [{offset, kind, how: 'seen'|'deduced'|null}], chance, remLive, remBlank }
+ * @param {TubeCounts} tube
+ * @param {(shell: Shell) => boolean} canSee
+ * @returns {{ shells: ReadShell[], chance: number | null, remLive: number, remBlank: number }}
  */
 export function readTube(tube, canSee, inverted = false) {
   let seenLive = 0;
   let seenBlank = 0;
+  /** @type {ReadShell[]} */
   const shells = tube.shells.map((sh) => {
     if (sh.known && canSee(sh)) {
       const drawn = sh.offset === 0 && inverted ? flip(sh.known) : sh.known;
@@ -31,6 +42,7 @@ export function readTube(tube, canSee, inverted = false) {
   if (remLive >= 0 && remBlank >= 0) {
     for (const s of shells) {
       if (s.how) continue;
+      /** @type {ShellKind | null} */
       let drawn = null;
       if (remLive === 0 && remBlank > 0) drawn = 'blank';
       else if (remBlank === 0 && remLive > 0) drawn = 'live';
@@ -56,8 +68,12 @@ export function readTube(tube, canSee, inverted = false) {
  * already carry the flip of a chamber some seat had seen. A seat that has not
  * seen that chamber does not know what the flip made of it, so it reads the
  * counts from before the flip and an inverted chamber.
+ * @param {TubeCounts} tube
+ * @param {SeatId} mover
+ * @param {Pick<Position, 'inverted' | 'flipped'>} flags
  */
 export function readWritten(tube, mover, { inverted, flipped }) {
+  /** @type {(sh: Shell) => boolean} */
   const canSee = (sh) => sh.knownBy.includes(mover);
   const chamber = tube.shells[0];
   if (!flipped || !chamber?.known || canSee(chamber)) return readTube(tube, canSee, inverted);
@@ -68,6 +84,8 @@ export function readWritten(tube, mover, { inverted, flipped }) {
 /**
  * Follow the Inverter through a list of events. Returns the new flag: an
  * Inverter flips it, and a shot, a Beer or a new load clears it.
+ * @param {boolean} flag
+ * @param {EngineEvent[]} events
  */
 export function inversion(flag, events) {
   let on = flag;
@@ -79,7 +97,10 @@ export function inversion(flag, events) {
   return on;
 }
 
-/** The chamber chance as chip text, or null when there is no chamber. */
+/**
+ * The chamber chance as chip text, or null when there is no chamber.
+ * @param {number | null} chance
+ */
 export function chanceText(chance) {
   if (chance === null) return null;
   if (chance >= 1) return '100%';

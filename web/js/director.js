@@ -7,7 +7,17 @@ import { itemSvg, ui } from './icons.js';
 import { stampText } from './log.js';
 import { reducedMotion, wait } from './state.js';
 
-/** The shell a Beer racked out, read from its text: 'live', 'blank' or 'unknown'. */
+/**
+ * @import { Log } from './log.js'
+ * @import { EngineEvent, ItemEvent, ItemToken, ShellKind } from '../types/bridge.d.ts'
+ * @import { EventFields, LogContext, SpentShells, TableRoot } from '../types/page.d.ts'
+ */
+
+/**
+ * The shell a Beer racked out, read from its text: 'live', 'blank' or 'unknown'.
+ * @param {ItemEvent} ev
+ * @returns {ShellKind | 'unknown'}
+ */
 export function beerShell(ev) {
   const text = ev.text ?? '';
   const live = /\blive\b/i.test(text);
@@ -22,6 +32,8 @@ export function beerShell(ev) {
  * Inverter flipped before it left is stored as 'live inverted' or 'blank
  * inverted': the counts on the table follow the shells as loaded, so the
  * table says which spent shells changed type.
+ * @param {SpentShells} spent
+ * @param {EngineEvent} ev
  */
 export function updateSpent(spent, ev) {
   if (ev.kind === 'load') {
@@ -46,6 +58,8 @@ export function updateSpent(spent, ev) {
  * A batch holds one action, and the bridge puts its rule event after the
  * events of that action (an Adrenaline and the item it took are one action),
  * so the rule is known while the action is still on the table.
+ * @param {EngineEvent[]} events
+ * @param {number} i
  */
 export function ruleAhead(events, i) {
   for (let j = i + 1; j < events.length; j += 1) {
@@ -56,6 +70,11 @@ export function ruleAhead(events, i) {
   return null;
 }
 
+/**
+ * @param {EngineEvent} ev
+ * @param {LogContext} ctx
+ * @param {number} loadNo
+ */
 function stampHtml(ev, ctx, loadNo) {
   if (ev.kind === 'shot') {
     const live = ev.shell === 'live';
@@ -94,10 +113,20 @@ function stampHtml(ev, ctx, loadNo) {
  * opts.visible  () => boolean, false logs the rest without effects (mode left)
  * opts.onEvent  (ev, why) => void, called as each event plays, with the
  *               text of the rule event that explains it, or null
+ * @param {EngineEvent[]} events
+ * @param {object} opts
+ * @param {TableRoot} opts.table
+ * @param {Log} opts.log
+ * @param {SpentShells} opts.spent
+ * @param {LogContext} opts.ctx
+ * @param {number} opts.pace
+ * @param {() => boolean} opts.alive
+ * @param {() => boolean} [opts.visible]
+ * @param {(ev: EngineEvent, why: string | null) => void} [opts.onEvent]
  */
 export async function playEvents(events, opts) {
   for (let i = 0; i < events.length; i += 1) {
-    const ev = events[i];
+    const ev = /** @type {EngineEvent & EventFields} */ (events[i]);
     if (!opts.alive()) return;
     opts.log.push(ev);
     updateSpent(opts.spent, ev);
@@ -126,7 +155,10 @@ export async function playEvents(events, opts) {
   }
 }
 
-/** The name of an item, for sentences. */
+/**
+ * The name of an item, for sentences.
+ * @param {ItemToken} token
+ */
 export function itemName(token) {
   return ITEMS[token]?.name ?? token;
 }

@@ -12,22 +12,30 @@ import { app, fillGameSelect, readRoundForm, reducedMotion, syncGameNote, TYPING
 import { focusIn, modelFromView, patchDnote, renderTable } from './table.js';
 import { ITEMS, esc, pct } from './vocab.js';
 
+/**
+ * @import { EngineEvent, ItemToken, Move, Ranking, RoundSettings, Seat, SeatId, Step, View } from '../types/bridge.d.ts'
+ * @import { ModeParts, MoveButton, ReplayHooks, RoundForm, RoundState, Selection, StealSlots, TableAction } from '../types/page.d.ts'
+ */
+
 const PACE = 700;
 const DEALER_PAUSE = 650;
 
+/** @param {ModeParts} parts */
 export function createPlay({ table, panel, openInAdvise }) {
   // The round row sits under the table, outside the panel.
-  const $ = (sel) => panel.querySelector(sel) ?? document.querySelector(sel);
+  /** @param {string} sel */
+  const $ = (sel) => /** @type {HTMLElement} */ (panel.querySelector(sel) ?? document.querySelector(sel));
   const status = $('#p-status');
-  const btnHint = $('#p-hint');
-  const reasons = $('#p-reasons');
-  const form = $('#p-form');
-  const btnReplay = $('#p-replay');
-  const btnAdvise = $('#p-to-advise');
+  const btnHint = /** @type {HTMLButtonElement} */ ($('#p-hint'));
+  const reasons = /** @type {HTMLInputElement} */ ($('#p-reasons'));
+  const form = /** @type {RoundForm} */ ($('#p-form'));
+  const btnReplay = /** @type {HTMLButtonElement} */ ($('#p-replay'));
+  const btnAdvise = /** @type {HTMLButtonElement} */ ($('#p-to-advise'));
   const rankEl = $('#p-rank');
   const log = new Log($('#p-log'));
   log.ctx = { human: true, rules: false, secrets: false };
 
+  /** @type {RoundState & { sel: Selection | null, hint: Ranking | null, hintBusy: boolean, dealerPaused: boolean }} */
   const st = {
     view: null,
     settings: null,
@@ -44,7 +52,9 @@ export function createPlay({ table, panel, openInAdvise }) {
   };
 
   const myTurn = () => Boolean(st.view && !st.view.over && st.view.toMove === 'p1' && st.view.tube.total > 0 && !st.busy);
-  const legal = () => (myTurn() ? st.view.legal : []);
+  /** @type {() => Move[]} */
+  const legal = () => (myTurn() ? /** @type {View} */ (st.view).legal : []);
+  /** @type {(gen: number) => () => boolean} */
   const alive = (gen) => () => gen === st.gen;
   const visible = () => app.mode === 'play';
   const ctx = () => ({ human: true, rules: reasons.checked, secrets: false });
@@ -59,9 +69,11 @@ export function createPlay({ table, panel, openInAdvise }) {
    * run has a move per run, each naming the slot of its run's first copy: a
    * click on that slot picks its run, and a click on another copy offers
    * every run, each spending the copy its label names.
+   * @param {number} i
+   * @returns {MoveButton[]}
    */
   function movesForSlot(i) {
-    const token = st.view.seats[0].items[i];
+    const token = /** @type {View} */ (st.view).seats[0].items[i];
     if (!token) return [];
     const items = legal().filter((m) => m.kind === 'item');
     if (token === 'adr') return items.filter((m) => m.from === 'p2' || m.item === 'adr').map((m) => ({ ...m, use: i }));
@@ -72,7 +84,10 @@ export function createPlay({ table, panel, openInAdvise }) {
     return own.map((m) => ({ ...m, use: null }));
   }
 
-  /** What a healing item does for seat 1 now: nothing at full charges or in the faded band. */
+  /**
+   * What a healing item does for seat 1 now: nothing at full charges or in the faded band.
+   * @param {ItemToken} token
+   */
   function doesNow(token) {
     const me = st.view?.seats[0];
     if (!me || (token !== 'cig' && token !== 'med')) return ITEMS[token].does;
@@ -85,6 +100,7 @@ export function createPlay({ table, panel, openInAdvise }) {
 
   /** The target buttons for the current selection, with their keys. */
   function selectionTargets() {
+    /** @type {{ targets: Record<SeatId, MoveButton[]>, steal: StealSlots, bar: string }} */
     const out = { targets: { p1: [], p2: [] }, steal: { p2: {} }, bar: '' };
     if (!st.sel) return out;
     if (st.sel.kind === 'gun') {
@@ -118,7 +134,10 @@ export function createPlay({ table, panel, openInAdvise }) {
     return out;
   }
 
-  /** The slot to pass with move `id` for the current selection, or null. */
+  /**
+   * The slot to pass with move `id` for the current selection, or null.
+   * @param {string} id
+   */
   function useFor(id) {
     const sel = selectionTargets();
     const shown = [...sel.targets.p1, ...sel.targets.p2, ...Object.values(sel.steal.p2)];
@@ -165,7 +184,7 @@ export function createPlay({ table, panel, openInAdvise }) {
     const v = st.view;
     const sel = selectionTargets();
     const moves = legal();
-    const items = v.seats.find((s) => s.id === 'p1').items;
+    const items = /** @type {Seat} */ (v.seats.find((s) => s.id === 'p1')).items;
     const read = readTube(v.tube, (sh) => sh.knownBy.includes('p1'), st.inv);
     const anySeen = read.shells.some((s) => s.how === 'seen');
     const anyDeduced = read.shells.some((s) => s.how === 'deduced');
@@ -246,9 +265,10 @@ export function createPlay({ table, panel, openInAdvise }) {
     if (st.sel) revealTargets();
   }
 
+  /** @param {number} i */
   function pickSlot(i) {
     if (!myTurn()) return;
-    const token = st.view.seats[0].items[i];
+    const token = /** @type {View} */ (st.view).seats[0].items[i];
     if (!token || !movesForSlot(i).length) return;
     if (st.sel?.kind === 'slot' && st.sel.slot === i) {
       cancel();
@@ -259,6 +279,7 @@ export function createPlay({ table, panel, openInAdvise }) {
     revealTargets();
   }
 
+  /** @type {TableAction} */
   function onAction(act, data) {
     if (act === 'new-round') return nextSeed();
     if (act === 'replay') return replay();
@@ -266,12 +287,15 @@ export function createPlay({ table, panel, openInAdvise }) {
     if (act === 'gun') return pickGun();
     if (act === 'slot') return pickSlot(Number(data.slot));
     if (act === 'cancel') return cancel();
-    if (act === 'move') doMove(data.id, useFor(data.id));
+    if (act === 'move') doMove(/** @type {string} */ (data.id), useFor(/** @type {string} */ (data.id)));
   }
 
-  /** Press the button a key names, if the table shows it. */
+  /**
+   * Press the button a key names, if the table shows it.
+   * @param {string} key
+   */
   function pressKey(key) {
-    const el = table.querySelector(`[aria-keyshortcuts="${key}"]`);
+    const el = /** @type {HTMLButtonElement | null} */ (table.querySelector(`[aria-keyshortcuts="${key}"]`));
     if (el && !el.disabled) {
       el.click();
       return true;
@@ -279,6 +303,7 @@ export function createPlay({ table, panel, openInAdvise }) {
     return false;
   }
 
+  /** @type {(gen: number) => ReplayHooks} */
   const hooks = (gen) => ({
     onRestore: (done, total) => {
       if (gen !== st.gen) return;
@@ -287,6 +312,7 @@ export function createPlay({ table, panel, openInAdvise }) {
     },
   });
 
+  /** @param {View | null} view */
   function checkRestored(view) {
     if (!view || !st.view) return;
     if (!session.sameView(view, st.view)) {
@@ -295,11 +321,19 @@ export function createPlay({ table, panel, openInAdvise }) {
     }
   }
 
+  /**
+   * @param {EngineEvent} ev
+   * @param {string | null} why
+   */
   function onEvent(ev, why) {
     st.dnote = nextDealerNote(st.dnote, ev, ctx(), why);
     if (visible()) patchDnote(table, dnoteNow());
   }
 
+  /**
+   * @param {Step & { restored: View | null }} res
+   * @param {number} gen
+   */
   async function apply(res, gen) {
     checkRestored(res.restored);
     st.restoring = '';
@@ -310,7 +344,10 @@ export function createPlay({ table, panel, openInAdvise }) {
     render();
   }
 
-  /** The Dealer's turns and the loads, one step at a time with a pause. Stops when Play is left. */
+  /**
+   * The Dealer's turns and the loads, one step at a time with a pause. Stops when Play is left.
+   * @param {number} gen
+   */
   async function dealerTurns(gen) {
     let guard = 0;
     st.dealerPaused = false;
@@ -333,13 +370,14 @@ export function createPlay({ table, panel, openInAdvise }) {
     }
   }
 
+  /** @param {number} gen */
   async function runDealer(gen) {
     st.busy = true;
     render();
     try {
       await dealerTurns(gen);
     } catch (err) {
-      if (gen === st.gen) log.note(`The engine stopped: ${err?.message ?? err}`);
+      if (gen === st.gen) log.note(`The engine stopped: ${/** @type {Partial<Error> | null} */ (err)?.message ?? err}`);
     } finally {
       if (gen === st.gen) {
         st.busy = false;
@@ -349,6 +387,10 @@ export function createPlay({ table, panel, openInAdvise }) {
     }
   }
 
+  /**
+   * @param {string} id
+   * @param {number | null} slot
+   */
   async function doMove(id, slot) {
     const gen = st.gen;
     st.sel = null;
@@ -362,7 +404,7 @@ export function createPlay({ table, panel, openInAdvise }) {
       if (gen !== st.gen) return;
       await dealerTurns(gen);
     } catch (err) {
-      if (gen === st.gen) log.note(`The engine stopped: ${err?.message ?? err}`);
+      if (gen === st.gen) log.note(`The engine stopped: ${/** @type {Partial<Error> | null} */ (err)?.message ?? err}`);
     } finally {
       if (gen === st.gen) {
         st.busy = false;
@@ -389,7 +431,7 @@ export function createPlay({ table, panel, openInAdvise }) {
       checkRestored(restored);
       if (!left) st.hint = ranking;
     } catch (err) {
-      if (gen === st.gen) log.note(`The engine stopped while ranking: ${err?.message ?? err}`);
+      if (gen === st.gen) log.note(`The engine stopped while ranking: ${/** @type {Partial<Error> | null} */ (err)?.message ?? err}`);
     } finally {
       if (gen === st.gen) {
         st.hintBusy = false;
@@ -400,6 +442,7 @@ export function createPlay({ table, panel, openInAdvise }) {
     // On a narrow screen the hint sits below the table; the dock repeats its best move.
   }
 
+  /** @param {RoundSettings} settings */
   async function newRound(settings) {
     st.gen += 1;
     const gen = st.gen;
@@ -423,7 +466,7 @@ export function createPlay({ table, panel, openInAdvise }) {
       render();
       await dealerTurns(gen);
     } catch (err) {
-      if (gen === st.gen) log.note(`The engine stopped: ${err?.message ?? err}`);
+      if (gen === st.gen) log.note(`The engine stopped: ${/** @type {Partial<Error> | null} */ (err)?.message ?? err}`);
     } finally {
       if (gen === st.gen) {
         st.busy = false;
@@ -450,7 +493,7 @@ export function createPlay({ table, panel, openInAdvise }) {
 
   btnHint.addEventListener('click', hint);
   btnAdvise.addEventListener('click', () => {
-    if (myTurn() && st.view.mode === 'don') openInAdvise?.(st.view.notation);
+    if (myTurn() && /** @type {View} */ (st.view).mode === 'don') openInAdvise?.(/** @type {View} */ (st.view).notation);
   });
   btnReplay.addEventListener('click', replay);
   reasons.addEventListener('change', () => {
@@ -465,6 +508,7 @@ export function createPlay({ table, panel, openInAdvise }) {
   form.elements.game.addEventListener('change', () => syncGameNote(form));
   syncGameNote(form);
 
+  /** @type {(e: KeyboardEvent) => void} */
   const docKey = (e) => {
     if (app.mode !== 'play' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
     if (e.key === 'Escape') {
@@ -474,7 +518,7 @@ export function createPlay({ table, panel, openInAdvise }) {
       }
       return;
     }
-    if (e.target.closest?.(TYPING)) return;
+    if (/** @type {Partial<Element>} */ (e.target).closest?.(TYPING)) return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     let done = false;
     if (/^[1-8]$/.test(k)) {

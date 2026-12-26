@@ -9,17 +9,21 @@ import { app, trackHeight } from './state.js';
 import { mountTable } from './table.js';
 import { createWatch } from './watch.js';
 
+/** @import { PageMode, TableRoot } from '../types/page.d.ts' */
+
+/** @type {PageMode[]} */
 const MODES = ['watch', 'play', 'advise'];
 
-for (const el of document.querySelectorAll('[data-icon]')) el.innerHTML = ui[el.dataset.icon] ?? '';
+for (const el of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-icon]'))) el.innerHTML = ui[/** @type {keyof typeof ui} */ (el.dataset.icon)] ?? '';
 
-const table = document.getElementById('table');
+const table = /** @type {TableRoot} */ (document.getElementById('table'));
 mountTable(table);
 
-const panels = Object.fromEntries(MODES.map((m) => [m, document.getElementById(`panel-${m}`)]));
-const tabs = Object.fromEntries(MODES.map((m) => [m, document.getElementById(`tab-${m}`)]));
+const panels = /** @type {Record<PageMode, HTMLElement>} */ (Object.fromEntries(MODES.map((m) => [m, document.getElementById(`panel-${m}`)])));
+const tabs = /** @type {Record<PageMode, HTMLElement>} */ (Object.fromEntries(MODES.map((m) => [m, document.getElementById(`tab-${m}`)])));
 
 // Watch and Play hand seat 1's written view of a position to Advise.
+/** @param {string} text */
 const openInAdvise = (text) => {
   modes.advise.open(text);
   location.hash = 'advise';
@@ -45,6 +49,10 @@ if (badge) {
 // bottom of the screen; the page keeps its content clear of them.
 const syncDock = trackHeight([panels.watch.querySelector('.transport'), panels.play.querySelector('.dock')], '--dock-h');
 
+/**
+ * @param {PageMode} mode
+ * @param {{ focusTab?: boolean }} [options]
+ */
 function setMode(mode, { focusTab = false } = {}) {
   if (!MODES.includes(mode)) mode = 'watch';
   if (app.mode === mode) return;
@@ -62,9 +70,10 @@ function setMode(mode, { focusTab = false } = {}) {
   syncDock();
 }
 
+/** @returns {PageMode} */
 function modeFromHash() {
   const h = location.hash.replace(/^#/, '');
-  return MODES.includes(h) ? h : 'watch';
+  return MODES.includes(/** @type {PageMode} */ (h)) ? /** @type {PageMode} */ (h) : 'watch';
 }
 
 for (const m of MODES) {
@@ -75,14 +84,14 @@ for (const m of MODES) {
   });
 }
 
-document.querySelector('[role="tablist"]').addEventListener('keydown', (e) => {
+/** @type {HTMLElement} */ (document.querySelector('[role="tablist"]')).addEventListener('keydown', (e) => {
   // Space selects a tab as Enter does, instead of scrolling the page.
-  if (e.key === ' ' && e.target.closest('[role="tab"]')) {
+  if (e.key === ' ' && /** @type {Element} */ (e.target).closest('[role="tab"]')) {
     e.preventDefault();
-    e.target.closest('[role="tab"]').click();
+    /** @type {HTMLElement} */ (/** @type {Element} */ (e.target).closest('[role="tab"]')).click();
     return;
   }
-  const i = MODES.indexOf(app.mode);
+  const i = MODES.indexOf(/** @type {PageMode} */ (app.mode));
   let next = null;
   if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = MODES[(i + 1) % MODES.length];
   else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = MODES[(i + MODES.length - 1) % MODES.length];

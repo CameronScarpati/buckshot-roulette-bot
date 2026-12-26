@@ -11,15 +11,23 @@
 
 import { ITEM_TOKENS, ITEMS } from './vocab.js';
 
+/**
+ * @import { AdviseOptions, ItemToken, Opponent, SeatId } from '../types/bridge.d.ts'
+ * @import { Position, PositionSeat, ShellsSeen, Tally } from '../types/page.d.ts'
+ */
+
+/** @type {SeatId[]} */
 const SEATS = ['p1', 'p2'];
 export const MAX_SHELLS = 8;
 export const MAX_CHARGES = 8;
 export const TRAY = 8;
 
+/** @returns {PositionSeat} */
 export function blankSeat() {
-  return { charges: 4, max: 4, items: Array(TRAY).fill(null) };
+  return { charges: 4, max: 4, items: /** @type {(ItemToken | null)[]} */ (Array(TRAY)).fill(null) };
 }
 
+/** @returns {Position} */
 export function emptyPosition() {
   return {
     seats: [blankSeat(), blankSeat()],
@@ -41,17 +49,24 @@ export function emptyPosition() {
   };
 }
 
+/**
+ * @param {Position} pos
+ * @returns {Position}
+ */
 export function clonePosition(pos) {
   return {
     ...pos,
-    seats: pos.seats.map((s) => ({ ...s, items: [...s.items] })),
+    seats: /** @type {[PositionSeat, PositionSeat]} */ (pos.seats.map((s) => ({ ...s, items: [...s.items] }))),
     known: { p1: { ...pos.known.p1 }, p2: { ...pos.known.p2 } },
     tally: { p1: { ...pos.tally.p1 }, p2: { ...pos.tally.p2 } },
     phoned: { p1: [...pos.phoned.p1], p2: [...pos.phoned.p2] },
   };
 }
 
-/** Read the value of load=: '3', or '5:2L3B:4' from the fifth load on. Returns null when it is neither. */
+/**
+ * Read the value of load=: '3', or '5:2L3B:4' from the fifth load on. Returns null when it is neither.
+ * @param {string} value
+ */
 function readLoad(value) {
   if (/^[1-4]$/.test(value)) return value;
   const m = /^5:(\d+)l(\d+)b:(\d+)$/.exec(value);
@@ -61,19 +76,26 @@ function readLoad(value) {
   return `5:${live}L${blank}B:${items}`;
 }
 
-/** Read the list of a tally=, such as cig-1,adr+2, as {cig: -1, adr: 2}. Returns null when it is not one. */
+/**
+ * Read the list of a tally=, such as cig-1,adr+2, as {cig: -1, adr: 2}. Returns null when it is not one.
+ * @param {string} list
+ */
 function readTally(list) {
+  /** @type {Tally} */
   const out = {};
   for (const part of list.split(',')) {
     const m = /^([a-z]+)([+-])(\d+)$/.exec(part);
     const by = m ? Number(m[3]) : 0;
-    if (!m || !ITEM_TOKENS.includes(m[1]) || m[1] in out || by < 1 || by > 64) return null;
-    out[m[1]] = m[2] === '-' ? -by : by;
+    if (!m || !ITEM_TOKENS.includes(/** @type {ItemToken} */ (m[1])) || m[1] in out || by < 1 || by > 64) return null;
+    out[/** @type {ItemToken} */ (m[1])] = m[2] === '-' ? -by : by;
   }
   return out;
 }
 
-/** Whether a seat has seen the chamber. */
+/**
+ * Whether a seat has seen the chamber.
+ * @param {Position} pos
+ */
 export function chamberSeen(pos) {
   return Boolean(pos.known.p1[0] || pos.known.p2[0]);
 }
@@ -81,18 +103,26 @@ export function chamberSeen(pos) {
 const SEEN_AND_INVERTED =
   'A chamber a seat has seen cannot also be marked inverted. Name the type it fires as and clear Inverted.';
 
-/** A seat's tray with its items packed from slot 1, in the same order. */
+/**
+ * A seat's tray with its items packed from slot 1, in the same order.
+ * @param {(ItemToken | null)[]} items
+ * @returns {(ItemToken | null)[]}
+ */
 export function packTray(items) {
   const held = items.filter(Boolean);
-  return [...held, ...Array(TRAY - held.length).fill(null)];
+  return [...held, ...(/** @type {(ItemToken | null)[]} */ (Array(TRAY - held.length)).fill(null))];
 }
 
-/** Parse notation text. Returns { ok, errors, pos }, with every error found. */
+/**
+ * Parse notation text. Returns { ok, errors, pos }, with every error found.
+ * @param {string} text
+ */
 export function parseNotation(text) {
   const pos = emptyPosition();
   pos.live = 0;
   pos.blank = 0;
   const errors = [];
+  /** @type {Record<string, boolean>} */
   const given = { p1: false, p2: false, tube: false, turn: false, dir: false, dealer: false, load: false, tallyp1: false, tallyp2: false, phonedp1: false, phonedp2: false };
   // Allow spaces inside item brackets: "[saw, beer]". A list that never closes
   // stops at the next one, so that only its own seat is refused.
@@ -130,7 +160,7 @@ export function parseNotation(text) {
       const s = pos.seats[n - 1];
       s.charges = Number(m[1]);
       s.max = m[2] === undefined ? s.charges : Number(m[2]);
-      s.items = Array(TRAY).fill(null);
+      s.items = /** @type {(ItemToken | null)[]} */ (Array(TRAY)).fill(null);
       if (s.max < 1 || s.max > MAX_CHARGES) errors.push(`${key} needs a maximum of 1 to ${MAX_CHARGES} charges.`);
       if (s.charges > s.max) errors.push(`${key} holds more charges than its maximum.`);
       const list = (m[3] ?? '').split(',').filter(Boolean);
@@ -139,10 +169,10 @@ export function parseNotation(text) {
       for (const item of list) {
         if (item === 'jam' || item === 'rem') {
           errors.push(`The ${item === 'jam' ? 'Jammer' : 'Remote'} (${item}) is a multiplayer item, and this page has two seats.`);
-        } else if (!ITEM_TOKENS.includes(item)) {
+        } else if (!ITEM_TOKENS.includes(/** @type {ItemToken} */ (item))) {
           errors.push(`No item is called "${item}". The items are ${ITEM_TOKENS.join(', ')}.`);
         } else if (slot < TRAY) {
-          s.items[slot] = item;
+          s.items[slot] = /** @type {ItemToken} */ (item);
           slot += 1;
         }
       }
@@ -169,7 +199,8 @@ export function parseNotation(text) {
       if (value === 'p1' || value === 'p2') pos.turn = value;
       else errors.push('turn must name a seat, as in turn=p1.');
     } else if (key === 'cuffed' || key === 'skipped') {
-      const list = value.split(',').filter(Boolean);
+      // Any text at all until the check on the next line.
+      const list = /** @type {SeatId[]} */ (value.split(',').filter(Boolean));
       if (list.length !== 1 || !SEATS.includes(list[0])) {
         errors.push(`${key} must name one seat, as in ${key}=p2.`);
         continue;
@@ -210,7 +241,7 @@ export function parseNotation(text) {
         continue;
       }
       given[`tally${m[1]}`] = true;
-      pos.tally[m[1]] = gaps;
+      pos.tally[/** @type {SeatId} */ (m[1])] = gaps;
     } else if (key === 'phoned') {
       // A seat used a Burner Phone this load at these tube sizes, and the
       // reader never saw where it looked.
@@ -226,7 +257,7 @@ export function parseNotation(text) {
       given[`phoned${m[1]}`] = true;
       const sizes = m[2].split(',').map(Number);
       if (sizes.some((n) => n < 2 || n > MAX_SHELLS)) errors.push(`A phone read names a tube of 2 to ${MAX_SHELLS} shells.`);
-      pos.phoned[m[1]] = sizes.sort((a, b) => b - a);
+      pos.phoned[/** @type {SeatId} */ (m[1])] = sizes.sort((a, b) => b - a);
     } else if (key === 'dealer') {
       // The Dealer's memory partway through its turn. The engine checks it.
       if (given.dealer) {
@@ -252,7 +283,8 @@ export function parseNotation(text) {
   const total = pos.live + pos.blank;
   for (const { raw, value } of knownTokens) {
     const colon = value.indexOf(':');
-    const seat = colon < 0 ? '' : value.slice(0, colon);
+    // Any text at all until the check on the next line.
+    const seat = /** @type {SeatId} */ (colon < 0 ? '' : value.slice(0, colon));
     if (!SEATS.includes(seat)) {
       errors.push(`"${raw}" must name a seat, as in known=p1:0L.`);
       continue;
@@ -287,6 +319,7 @@ export function parseNotation(text) {
  * does not use are listed in notes; anything it cannot read is an error. An
  * option a command line leaves out takes the advisor's default, and a position
  * alone leaves opponent and reloads null.
+ * @param {string} text
  */
 export function readPaste(text) {
   let src = String(text ?? '')
@@ -295,6 +328,7 @@ export function readPaste(text) {
     .replace(/\\\r?\n/g, ' ')
     .trim()
     .replace(/^\$\s*/, '');
+  /** @type {{ notation: string | null, opponent: Opponent | null, reloads: number | null, notes: string[], errors: string[] }} */
   const out = { notation: src, opponent: null, reloads: null, notes: [], errors: [] };
   const isCommand = /(^|\s)(--position|-p)(=|\s|$)/.test(src) || /^\S*advisor(\s|$)/.test(src);
   if (!isCommand) return out;
@@ -376,6 +410,7 @@ export function readPaste(text) {
   return out;
 }
 
+/** @param {string} s */
 function shellWords(s) {
   const words = [];
   let cur = '';
@@ -403,16 +438,19 @@ function shellWords(s) {
   return { words, unclosed: quote !== null };
 }
 
+/** @param {(ItemToken | null)[]} items */
 function itemList(items) {
   return items.filter(Boolean).join(',');
 }
 
+/** @param {Tally} map */
 function tallyList(map) {
   return ITEM_TOKENS.filter((t) => map[t])
-    .map((t) => `${t}${map[t] > 0 ? '+' : ''}${map[t]}`)
+    .map((t) => `${t}${/** @type {number} */ (map[t]) > 0 ? '+' : ''}${map[t]}`)
     .join(',');
 }
 
+/** @param {ShellsSeen} map */
 function knownList(map) {
   return Object.keys(map)
     .map(Number)
@@ -421,7 +459,10 @@ function knownList(map) {
     .join(',');
 }
 
-/** Print a position the way the engine prints it. */
+/**
+ * Print a position the way the engine prints it.
+ * @param {Position} pos
+ */
 export function formatNotation(pos) {
   const parts = pos.seats.map((s, i) => {
     const items = itemList(s.items);
@@ -454,18 +495,27 @@ export function formatNotation(pos) {
 /**
  * The --seat a command line needs, or ''. The advisor answers for seat 1
  * unless told otherwise, and against the dealer it takes no other seat.
+ * @param {string} notation
+ * @param {Opponent} opponent
  */
 export function seatOption(notation, opponent) {
   return opponent === 'solver' && /(^|\s)turn=p2(\s|$)/.test(notation) ? '--seat 2' : '';
 }
 
-/** The advisor command line for a position. */
+/**
+ * The advisor command line for a position.
+ * @param {string} notation
+ * @param {AdviseOptions} options
+ */
 export function formatCommand(notation, { opponent, reloads }) {
   const seat = seatOption(notation, opponent);
   return `./build/advisor --position "${notation}" --reloads ${reloads} --opponent ${opponent}${seat && ` ${seat}`}`;
 }
 
-/** Problems that make a position impossible, in plain sentences. */
+/**
+ * Problems that make a position impossible, in plain sentences.
+ * @param {Position} pos
+ */
 export function validatePosition(pos) {
   const out = [];
   const label = { p1: 'Seat 1', p2: 'Seat 2' };
@@ -478,6 +528,7 @@ export function validatePosition(pos) {
   const total = pos.live + pos.blank;
   if (total < 1) out.push('The tube needs at least one shell.');
   if (total > MAX_SHELLS) out.push(`The tube holds at most ${MAX_SHELLS} shells.`);
+  /** @type {ShellsSeen} */
   const merged = {};
   for (const seat of SEATS) {
     for (const [o, v] of Object.entries(pos.known[seat])) {
@@ -507,7 +558,10 @@ export function validatePosition(pos) {
   return [...new Set(out)];
 }
 
-/** Count of items in a tray, for messages. */
+/**
+ * Count of items in a tray, for messages.
+ * @param {(ItemToken | null)[]} items
+ */
 export function itemCount(items) {
   return items.filter(Boolean).length;
 }
