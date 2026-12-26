@@ -25,7 +25,7 @@ jobs:
     env:
       EMSCRIPTEN_RELEASE: "6.0.10"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Emscripten
         run: |
           git clone --depth 1 --branch "$EMSCRIPTEN_RELEASE" https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
