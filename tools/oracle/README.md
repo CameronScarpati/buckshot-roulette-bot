@@ -53,7 +53,7 @@ on stdout, with the same reason on stderr.
 Position notation, tokens in any order, case-insensitive:
 
 ```
-p1=3/4[saw,beer] p2=2/4[mg] tube=2L3B turn=p1 cuffed=p2 sawed inverted dir=ccw known=p1:0L,2B
+p1=3/4[saw,beer] p2=2/4[mg] tube=2L3B turn=p1 cuffed=p2 sawed flipped dir=ccw known=p1:0L,2B
 ```
 
 `pN=3` means 3 out of 3. Item tokens: `mg beer cig cuff saw phone adr inv med
