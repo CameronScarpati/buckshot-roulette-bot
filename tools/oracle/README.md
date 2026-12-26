@@ -60,8 +60,9 @@ p1=3/4[saw,beer] p2=2/4[mg] tube=2L3B turn=p1 cuffed=p2 sawed flipped dir=ccw kn
 jam rem`. A seat lists its items in the order it received them, oldest first,
 and holds at most 8. `known=pN:<offset><L|B>` records that seat N has seen that
 position; offset 0 is the chamber. Items go on the seat token: `turn=p1[beer]`
-is refused with `items go on the seat, as in p1=2/2[beer], not on turn=`.
-A bad position exits 2 with a one-line reason on stderr.
+is refused with `items go on the seat, as in p1=2/2[beer], not on turn=`. A
+seat, `tube=`, `turn=` or `dir=` given twice is refused, and so is an empty
+entry in a list. A bad position exits 2 with a one-line reason on stderr.
 
 The other tokens:
 

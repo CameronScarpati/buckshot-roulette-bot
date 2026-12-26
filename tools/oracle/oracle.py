@@ -1190,6 +1190,7 @@ DEALER_CORES = {
     "aim:p1": "aim:p1",
 }
 
+MSG_GIVEN_TWICE = "{} is given twice"
 MSG_TOO_MANY_ITEMS = "a seat holds at most 8 items"
 MSG_BAD_PHONED = "phoned must look like phoned=p2@5 or phoned=p2@5,4"
 MSG_PHONED_TWICE = "phoned is given twice for p{}"
@@ -1258,8 +1259,6 @@ def parse_items(blob: str | None) -> list[int]:
     out = []
     for raw in blob.split(","):
         tok = raw.strip().lower()
-        if not tok:
-            continue
         if tok not in ITEM_TOKENS:
             raise ValueError(f"unknown item token {raw!r}")
         out.append(ITEM_TOKENS[tok])
@@ -1285,10 +1284,9 @@ def parse_seat_list(text: str, what: str) -> set[int]:
     out = set()
     for part in text.split(","):
         part = part.strip()
-        if part:
-            if not re.fullmatch(r"p\d+", part):
-                raise ValueError(f"bad {what} seat {part!r}")
-            out.add(int(part[1:]))
+        if not re.fullmatch(r"p\d+", part):
+            raise ValueError(f"bad {what} seat {part!r}")
+        out.add(int(part[1:]))
     return out
 
 
@@ -1307,6 +1305,12 @@ def parse_position(text: str, budget: int) -> Position:
     known: list[tuple[int, int, str]] = []
     reads: dict[int, list[int]] = {}
     dealer: DealerNote | None = None
+    given: set[str] = set()
+
+    def once(part: str) -> None:
+        if part in given:
+            raise ValueError(MSG_GIVEN_TWICE.format(part))
+        given.add(part)
 
     for tok in text.split():
         low = tok.lower()
@@ -1326,12 +1330,14 @@ def parse_position(text: str, budget: int) -> Position:
             listcigs = True
             continue
         if low.startswith("dir="):
+            once("dir")
             d = low[4:]
             if d not in ("cw", "ccw"):
                 raise ValueError(f"bad direction {tok!r}")
             direction = 1 if d == "cw" else -1
             continue
         if low.startswith("turn="):
+            once("turn")
             m = TURN_RE.match(low)
             if not m:
                 if "[" in low:
@@ -1366,6 +1372,7 @@ def parse_position(text: str, budget: int) -> Position:
             continue
         m = TUBE_RE.match(low)
         if m:
+            once("tube")
             tube = (int(m.group(1)), int(m.group(2)))
             continue
         m = KNOWN_RE.match(low)
@@ -1380,9 +1387,10 @@ def parse_position(text: str, budget: int) -> Position:
         m = SEAT_RE.match(low)
         if m:
             i = int(m.group(1))
+            once(f"p{i}")
             hp[i] = int(m.group(2))
             mx[i] = int(m.group(3)) if m.group(3) else int(m.group(2))
-            items.setdefault(i, []).extend(parse_items(m.group(4)))
+            items[i] = parse_items(m.group(4))
             if len(items[i]) > TABLE_LIMIT:
                 raise ValueError(MSG_TOO_MANY_ITEMS)
             continue
@@ -2255,6 +2263,15 @@ def notation_selftest(check_true: CheckTrue) -> None:
             "p1=2/2 p2=2/2 p3=2/2 tube=1L2B turn=p2 cuffed=p3 skipped=p3",
             MSG_CUFFED_AND_SKIPPED.format(3),
         ),
+        # A part of the position is given once.
+        ("p1=2/2 p1=1/2 p2=2/2 tube=1L1B turn=p1", MSG_GIVEN_TWICE.format("p1")),
+        ("p1=2/2 p2=2/2 tube=1L1B tube=2L2B turn=p1", MSG_GIVEN_TWICE.format("tube")),
+        ("p1=2/2 p2=2/2 tube=1L1B turn=p1 turn=p2", MSG_GIVEN_TWICE.format("turn")),
+        ("p1=2/2 p2=2/2 tube=1L1B turn=p1 dir=cw dir=ccw", MSG_GIVEN_TWICE.format("dir")),
+        # An entry left empty in a list names nothing.
+        ("p1=2/2[beer,] p2=2/2 tube=1L1B turn=p1", "unknown item token ''"),
+        ("p1=2/2 p2=2/2 tube=1L1B turn=p1 cuffed=", "bad cuffed seat ''"),
+        ("p1=2/2 p2=2/2 tube=1L1B turn=p1 skipped=p2,", "bad skipped seat ''"),
     )
     for text, want in refusals:
         try:
