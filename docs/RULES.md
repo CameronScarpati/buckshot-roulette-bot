@@ -567,7 +567,7 @@ Entries 7 and 11, which concern the scripted dealer's own rules, are also stated
    produce it, and the answer says so then.
 8. **The node limit.** The search counts the positions it meets for the first time, and once
    that count passes `--node-limit` (default 40,000,000, accepted from 1 to 10,000,000,000) it
-   scores each further new position by the charges in hand without searching it or keeping the
+   scores each further new position by the charges in hand without searching it, and keeps the
    score (`solver/Solver.h`, `nodeLimit`). The answer then ends with "The search stopped early;
    these chances may be off.", and the JSON output sets `nodeLimitHit`.
 9. **The dealer to move with no `dealer=` memory.** A position with the dealer to move and no

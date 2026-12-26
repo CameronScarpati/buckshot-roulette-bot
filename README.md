@@ -9,7 +9,7 @@
 [![Build](https://github.com/CameronScarpati/buckshot-roulette-bot/actions/workflows/build.yml/badge.svg)](https://github.com/CameronScarpati/buckshot-roulette-bot/actions/workflows/build.yml)
 
 Describe any position from [Buckshot Roulette](https://store.steampowered.com/app/2835570/Buckshot_Roulette/)
-and this ranks the moves worth considering by the probability that you are the last player
+and this ranks the moves you can make by the probability that you are the last player
 standing, under a stated opponent model, along with the assumptions that produced the number.
 It also plays.
 
@@ -33,8 +33,8 @@ It also plays.
 
 The numbers are probabilities, not scores. A move worth 0.60 wins the round three times in
 five against the model described in [docs/RULES.md](docs/RULES.md), and that document marks
-every rule as verified against the game or its decompiled script, sourced to a citable page, or
-assumed by this engine because nothing settles it.
+every rule as verified against the game or its decompiled script, sourced to a citable page,
+assumed by this engine because nothing settles it, or a known difference from the game.
 
 ## In the browser
 
@@ -48,9 +48,9 @@ WebAssembly. It has three modes.
   chances, before each of its turns.
 - **Play.** You play the scripted dealer, and the solver ranks your moves when you ask for a
   hint.
-- **Advise.** Write down a position, or paste a line of notation, and the solver ranks the
-  moves in it against the scripted dealer or against an opponent that plays to minimise your
-  chance.
+- **Advise.** Write down a two-seat position, or paste a line of notation, and the solver
+  ranks the moves in it against the scripted dealer or against an opponent that plays to
+  minimise your chance.
 
 The page runs entirely in the browser. It is static files and the compiled engine, and it
 requests nothing from any other site. [web/README.md](web/README.md) has the commands to build
@@ -70,8 +70,8 @@ ctest --test-dir build --output-on-failure
 ```
 
 Requires a C++17 compiler and CMake 3.16 or newer. The test suite fetches GoogleTest at
-configure time, so the first build needs a network connection. These four commands are run
-on a clean checkout by CI, so they cannot drift away from what works.
+configure time, so the first build needs a network connection. The build and test commands
+are run on a clean checkout by CI, so they cannot drift away from what works.
 
 ### On Windows
 
@@ -357,8 +357,8 @@ random from the solver's distribution instead.
 The solver takes seat 1. Before each of its moves it prints the board and up to three of the
 moves it ranks highest, with their values. A star marks each move worth the most, and when
 several tie, a line says so and that p1 plays the first one listed. A move that only spends an
-item, such as Cigarettes at full charges, says so and is listed after any move it ties with,
-since the item may still be worth keeping past the search. What p1's own glass or
+item, such as Cigarettes at full charges, says so and is listed unstarred after any move it
+ties with, since the item may still be worth keeping past the search. What p1's own glass or
 phone shows is printed after its move. When some of the values stop at the reload budget, the
 weighing calls its chance estimated, and the first such weighing in a round adds a note that
 says what that means. A weighing whose search stopped at the node limit says so as well. Every
@@ -502,9 +502,9 @@ prints all of this.
   its items in the order they sit in its hand, keeps the item list from its previous pass, and
   keeps a sawed barrel after a blank it fires into itself, as the game does. The search around
   it has limits. Your own moves never infer a shell's type from what the dealer chose to do. It
-  plays only at a two-seat table. A position with the dealer to move is taken as the start of
-  its turn unless `dealer=` says what it has already settled, so the advisor does not carry
-  over anything the dealer worked out earlier in that turn on its own. And the reloads the
+  plays only at a two-seat table. A written position with the dealer to move is taken as the
+  start of its turn unless `dealer=` says what it has already settled, so the advisor does not
+  carry over anything the dealer worked out earlier in that turn on its own. And the reloads the
   search sees are partly this engine's: in Double or Nothing they are the seven loads the
   game's script draws, one time in seven each, but every seat is dealt one fixed set of four
   items, fewer when its hand is nearly full, where the game draws 2 to 5 at random, and in a
